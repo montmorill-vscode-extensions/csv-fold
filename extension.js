@@ -10,7 +10,7 @@ function getFieldNames(document) {
 	return {
 		level: config.get('levelFields', ['level']),
 		parent: config.get('parentFields', ['parent']),
-		id: config.get('idFields', ['code', 'id']),
+		id: config.get('idFields', ['id']),
 	};
 }
 

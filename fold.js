@@ -40,7 +40,7 @@ function splitCsvLine(line) {
 const DEFAULT_FIELDS = {
 	level: ['level'],
 	parent: ['parent'],
-	id: ['code', 'id'],
+	id: ['id'],
 };
 
 /**

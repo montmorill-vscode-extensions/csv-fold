@@ -3,7 +3,7 @@
 	"displayName": "CSV Hierarchy Fold",
 	"description": "Fold CSV rows by a level column, or by consecutive rows sharing the same parent value.",
 	"publisher": "montmorill",
-	"version": "0.0.4",
+	"version": "0.0.5",
 	"engines": {
 		"vscode": "^1.74.0"
 	},
@@ -56,7 +56,6 @@
 						"type": "string"
 					},
 					"default": [
-						"code",
 						"id"
 					],
 					"markdownDescription": "标识列（如 code、id）的候选字段名。按数组顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白），用于校验 parent 归属。"
