@@ -1,0 +1,26 @@
+{
+	"name": "csv-hierarchy-fold",
+	"displayName": "CSV Hierarchy Fold",
+	"description": "Fold CSV rows by a level column, or by consecutive rows sharing the same parent value.",
+	"publisher": "montmorill",
+	"version": "0.0.1",
+	"engines": {
+		"vscode": "^1.74.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"keywords": [
+		"csv",
+		"fold",
+		"folding",
+		"hierarchy",
+		"level",
+		"parent"
+	],
+	"activationEvents": [
+		"onStartupFinished"
+	],
+	"main": "./extension.js",
+	"license": "MIT"
+}
