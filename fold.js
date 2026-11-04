@@ -70,9 +70,35 @@ function computeFolds(lines) {
 	const folds = [];
 	const levelIndex = header.indexOf('level');
 	const parentIndex = header.indexOf('parent');
+	const codeIndex = header.indexOf('code');
+
+	const codeOf = (row) =>
+		codeIndex >= 0 ? (row.fields[codeIndex] || '').trim() : '';
+
+	// 校验 row 是否真的属于 ancestor：有 parent 时必须精确指向祖先的 code，
+	// 且 code 应以祖先 code 开头；缺 parent 时退化为 code 前缀判断。
+	const attachesTo = (row, ancestor) => {
+		if (!ancestor.code) {
+			return true;
+		}
+		const code = codeOf(row);
+		const parent = parentIndex >= 0 ? (row.fields[parentIndex] || '').trim() : '';
+		if (parent) {
+			return parent === ancestor.code && (!code || code.startsWith(ancestor.code));
+		}
+		return !code || code.startsWith(ancestor.code);
+	};
+
+	const closeAt = (open, endLine) => {
+		if (endLine > open.line) {
+			folds.push({ startLine: open.line, endLine });
+		}
+	};
 
 	if (levelIndex >= 0) {
 		// 数据按 code 排序后，每个父行的子树是连续的，用栈即可得到嵌套区间。
+		// 但排序相邻不代表同一分支，所以还要用 parent/code 校验归属，
+		// 否则像雄安新区这种 level 为 2、后面紧跟其它省 level 3 的行会吞掉后续数据。
 		const stack = [];
 
 		for (let i = 0; i < rows.length; i++) {
@@ -83,22 +109,19 @@ function computeFolds(lines) {
 			}
 
 			while (stack.length > 0 && stack[stack.length - 1].level >= level) {
-				const open = stack.pop();
-				const endLine = rows[i - 1].line;
-				if (endLine > open.line) {
-					folds.push({ startLine: open.line, endLine });
-				}
+				closeAt(stack.pop(), rows[i - 1].line);
 			}
 
-			stack.push({ level, line: row.line });
+			while (stack.length > 0 && !attachesTo(row, stack[stack.length - 1])) {
+				closeAt(stack.pop(), rows[i - 1].line);
+			}
+
+			stack.push({ level, line: row.line, code: codeOf(row) });
 		}
 
 		const lastLine = rows[rows.length - 1].line;
 		while (stack.length > 0) {
-			const open = stack.pop();
-			if (lastLine > open.line) {
-				folds.push({ startLine: open.line, endLine: lastLine });
-			}
+			closeAt(stack.pop(), lastLine);
 		}
 	} else if (parentIndex >= 0) {
 		let start = 0;
