@@ -142,11 +142,25 @@ function computeFolds(lines, fieldNames) {
 		return !id || id.startsWith(ancestor.id);
 	};
 
-	const closeAt = (open, endLine) => {
-		if (endLine > open.line) {
-			folds.push({ startLine: open.line, endLine });
+	// 只接受不会与已有区间交叉的折叠，避免把不同分支的行拼在一起。
+	const addFold = (startLine, endLine) => {
+		if (endLine <= startLine) {
+			return;
+		}
+		const crosses = folds.some(
+			(fold) =>
+				(fold.startLine < startLine && startLine <= fold.endLine && fold.endLine < endLine) ||
+				(startLine < fold.startLine && fold.startLine <= endLine && endLine < fold.endLine),
+		);
+		const duplicate = folds.some(
+			(fold) => fold.startLine === startLine && fold.endLine === endLine,
+		);
+		if (!crosses && !duplicate) {
+			folds.push({ startLine, endLine });
 		}
 	};
+
+	const closeAt = (open, endLine) => addFold(open.line, endLine);
 
 	if (levelIndex >= 0) {
 		// 数据按标识排序后，每个父行的子树是连续的，用栈即可得到嵌套区间。
@@ -175,6 +189,23 @@ function computeFolds(lines, fieldNames) {
 		const lastLine = rows[rows.length - 1].line;
 		while (stack.length > 0) {
 			closeAt(stack.pop(), lastLine);
+		}
+
+		// 同一 parent 的连续行，即使文件里没有这一父行（父级在上层文件或根本未收录），
+		// 也作为一个单元折叠，否则这些兄弟行没有任何可折叠的区间。
+		if (parentIndex >= 0 && idIndex >= 0) {
+			const codes = new Set(rows.map(idOf).filter((id) => id !== ''));
+			const parentOf = (row) => (row.fields[parentIndex] || '').trim();
+			let start = 0;
+			for (let i = 1; i <= rows.length; i++) {
+				if (i === rows.length || parentOf(rows[i]) !== parentOf(rows[start])) {
+					const parent = parentOf(rows[start]);
+					if (parent !== '' && !codes.has(parent)) {
+						addFold(rows[start].line, rows[i - 1].line);
+					}
+					start = i;
+				}
+			}
 		}
 	} else if (parentIndex >= 0) {
 		let start = 0;
