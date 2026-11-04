@@ -8,6 +8,12 @@
 
 表头名不区分大小写。
 
+## 折叠策略
+
+VSCode 在 `editor.foldingStrategy` 为 `indentation` 时不会调用扩展提供的折叠区间。
+本扩展为 `[csv]` 贡献了语言级默认值 `"editor.foldingStrategy": "auto"`，
+其优先级高于全局的普通设置，因此即使全局设成了 `indentation` 也能正常折叠。
+
 ## 安装
 
 在项目目录下执行，然后**完全退出并重启** VSCode：

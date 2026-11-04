@@ -3,7 +3,7 @@
 	"displayName": "CSV Hierarchy Fold",
 	"description": "Fold CSV rows by a level column, or by consecutive rows sharing the same parent value.",
 	"publisher": "montmorill",
-	"version": "0.0.1",
+	"version": "0.0.2",
 	"engines": {
 		"vscode": "^1.74.0"
 	},
@@ -21,6 +21,13 @@
 	"activationEvents": [
 		"onStartupFinished"
 	],
+	"contributes": {
+		"configurationDefaults": {
+			"[csv]": {
+				"editor.foldingStrategy": "auto"
+			}
+		}
+	},
 	"main": "./extension.js",
 	"license": "MIT"
 }
