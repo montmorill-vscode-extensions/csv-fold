@@ -3,8 +3,8 @@
 让 VSCode 按 CSV 的层级列折叠行。通用扩展，不绑定具体数据集。
 
 - 有 `level` 列：按 level 的嵌套关系折叠（父行可见，子树收起）。要求数据按层级排序、子树连续。
-  同时用 `parent` / `code` 校验归属：行的 `parent` 必须等于祖先的 `code`，
-  且 `code` 需以祖先 `code` 开头；不匹配就结束当前折叠，避免把排序上相邻但不同分支的行吞进来。
+  同时用 `parent` / 标识列校验归属：行的 `parent` 必须等于祖先的标识，
+  且标识需以祖先标识开头；不匹配就结束当前折叠，避免把排序上相邻但不同分支的行吞进来。
 - 无 `level` 列但有 `parent` 列：把相邻且 `parent` 相同的行折成一组。
 - 两列都没有时不做任何折叠。
 
@@ -15,6 +15,18 @@
 VSCode 在 `editor.foldingStrategy` 为 `indentation` 时不会调用扩展提供的折叠区间。
 本扩展为 `[csv]` 贡献了语言级默认值 `"editor.foldingStrategy": "auto"`，
 其优先级高于全局的普通设置，因此即使全局设成了 `indentation` 也能正常折叠。
+
+## 字段名配置
+
+列名不写死在代码里，可在设置中配置候选字段名。数组按顺序匹配表头，取第一个存在的名字（不区分大小写、忽略首尾空白）。默认为 `["level"]`、`["parent"]`、`["code", "id"]`。
+
+```json
+"csvHierarchyFold.levelFields": ["level", "层级"],
+"csvHierarchyFold.parentFields": ["parent", "父级", "pid"],
+"csvHierarchyFold.idFields": ["code", "id", "编码"]
+```
+
+把 `levelFields` 设为 `[]` 可忽略 level，改为按相邻且 `parent` 相同的行分组。
 
 ## 安装
 

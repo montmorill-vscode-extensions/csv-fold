@@ -5,11 +5,22 @@ const { computeFolds } = require('./fold.js');
 
 const cache = new Map();
 
+function getFieldNames(document) {
+	const config = vscode.workspace.getConfiguration('csvHierarchyFold', document.uri);
+	return {
+		level: config.get('levelFields', ['level']),
+		parent: config.get('parentFields', ['parent']),
+		id: config.get('idFields', ['code', 'id']),
+	};
+}
+
 const provider = {
 	provideFoldingRanges(document) {
+		const fieldNames = getFieldNames(document);
+		const signature = JSON.stringify(fieldNames);
 		const key = document.uri.toString();
 		const cached = cache.get(key);
-		if (cached && cached.version === document.version) {
+		if (cached && cached.version === document.version && cached.signature === signature) {
 			return cached.folds;
 		}
 
@@ -18,12 +29,12 @@ const provider = {
 			lines.push(document.lineAt(i).text);
 		}
 
-		const folds = computeFolds(lines).map(
+		const folds = computeFolds(lines, fieldNames).map(
 			({ startLine, endLine }) =>
 				new vscode.FoldingRange(startLine, endLine, vscode.FoldingRangeKind.Region),
 		);
 
-		cache.set(key, { version: document.version, folds });
+		cache.set(key, { version: document.version, signature, folds });
 		return folds;
 	},
 };
@@ -33,6 +44,9 @@ function activate(context) {
 		vscode.languages.registerFoldingRangeProvider({ pattern: '**/*.csv' }, provider),
 		vscode.workspace.onDidCloseTextDocument((document) => {
 			cache.delete(document.uri.toString());
+		}),
+		vscode.workspace.onDidChangeConfiguration(() => {
+			cache.clear();
 		}),
 	);
 }

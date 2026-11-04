@@ -37,16 +37,44 @@ function splitCsvLine(line) {
 	return fields;
 }
 
+const DEFAULT_FIELDS = {
+	level: ['level'],
+	parent: ['parent'],
+	id: ['code', 'id'],
+};
+
+/**
+ * 候选字段名按顺序匹配表头，返回第一个命中的列下标；没有命中返回 -1。
+ * @param {string[]} header 已小写化的表头
+ * @param {string[]} candidates 候选字段名
+ */
+function findColumn(header, candidates) {
+	for (const candidate of candidates) {
+		const name = String(candidate).trim().toLowerCase();
+		if (name === '') {
+			continue;
+		}
+		const index = header.indexOf(name);
+		if (index >= 0) {
+			return index;
+		}
+	}
+	return -1;
+}
+
 /**
  * 计算折叠区间。行号从 0 开始，首行视为表头。
  *
  * - 有 level 列：按 level 的严格嵌套关系折叠，父行保持可见，子行折叠。
  * - 无 level 但有 parent 列：把相邻且 parent 相同的行视为一组折叠。
  *
+ * 列按 fieldNames 中的候选名依次匹配表头，第一个命中的生效。
+ *
  * @param {string[]} lines 文档的每一行
+ * @param {{level?: string[], parent?: string[], id?: string[]}} [fieldNames] 各角色的候选字段名
  * @returns {{startLine: number, endLine: number}[]}
  */
-function computeFolds(lines) {
+function computeFolds(lines, fieldNames) {
 	const rows = [];
 	let header = null;
 
@@ -67,26 +95,31 @@ function computeFolds(lines) {
 		return [];
 	}
 
+	const names = {
+		level: fieldNames && Array.isArray(fieldNames.level) ? fieldNames.level : DEFAULT_FIELDS.level,
+		parent: fieldNames && Array.isArray(fieldNames.parent) ? fieldNames.parent : DEFAULT_FIELDS.parent,
+		id: fieldNames && Array.isArray(fieldNames.id) ? fieldNames.id : DEFAULT_FIELDS.id,
+	};
+
 	const folds = [];
-	const levelIndex = header.indexOf('level');
-	const parentIndex = header.indexOf('parent');
-	const codeIndex = header.indexOf('code');
+	const levelIndex = findColumn(header, names.level);
+	const parentIndex = findColumn(header, names.parent);
+	const idIndex = findColumn(header, names.id);
 
-	const codeOf = (row) =>
-		codeIndex >= 0 ? (row.fields[codeIndex] || '').trim() : '';
+	const idOf = (row) => (idIndex >= 0 ? (row.fields[idIndex] || '').trim() : '');
 
-	// 校验 row 是否真的属于 ancestor：有 parent 时必须精确指向祖先的 code，
-	// 且 code 应以祖先 code 开头；缺 parent 时退化为 code 前缀判断。
+	// 校验 row 是否真的属于 ancestor：有 parent 时必须精确指向祖先的标识，
+	// 且标识应以祖先标识开头；缺 parent 时退化为只比较标识前缀。
 	const attachesTo = (row, ancestor) => {
-		if (!ancestor.code) {
+		if (!ancestor.id) {
 			return true;
 		}
-		const code = codeOf(row);
+		const id = idOf(row);
 		const parent = parentIndex >= 0 ? (row.fields[parentIndex] || '').trim() : '';
 		if (parent) {
-			return parent === ancestor.code && (!code || code.startsWith(ancestor.code));
+			return parent === ancestor.id && (!id || id.startsWith(ancestor.id));
 		}
-		return !code || code.startsWith(ancestor.code);
+		return !id || id.startsWith(ancestor.id);
 	};
 
 	const closeAt = (open, endLine) => {
@@ -96,8 +129,8 @@ function computeFolds(lines) {
 	};
 
 	if (levelIndex >= 0) {
-		// 数据按 code 排序后，每个父行的子树是连续的，用栈即可得到嵌套区间。
-		// 但排序相邻不代表同一分支，所以还要用 parent/code 校验归属，
+		// 数据按标识排序后，每个父行的子树是连续的，用栈即可得到嵌套区间。
+		// 但排序相邻不代表同一分支，所以还要用 parent/标识校验归属，
 		// 否则像雄安新区这种 level 为 2、后面紧跟其它省 level 3 的行会吞掉后续数据。
 		const stack = [];
 
@@ -116,7 +149,7 @@ function computeFolds(lines) {
 				closeAt(stack.pop(), rows[i - 1].line);
 			}
 
-			stack.push({ level, line: row.line, code: codeOf(row) });
+			stack.push({ level, line: row.line, id: idOf(row) });
 		}
 
 		const lastLine = rows[rows.length - 1].line;
@@ -141,4 +174,4 @@ function computeFolds(lines) {
 	return folds;
 }
 
-module.exports = { computeFolds, splitCsvLine };
+module.exports = { computeFolds, splitCsvLine, findColumn, DEFAULT_FIELDS };

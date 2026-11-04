@@ -2,7 +2,7 @@
 $ErrorActionPreference = 'Stop'
 
 $src = $PSScriptRoot
-$pkg = Get-Content (Join-Path $src 'package.json') -Raw | ConvertFrom-Json
+$pkg = Get-Content (Join-Path $src 'package.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $id = "$($pkg.publisher).$($pkg.name)"
 $extRoot = Join-Path $env:USERPROFILE '.vscode\extensions'
 
