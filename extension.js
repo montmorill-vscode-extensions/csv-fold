@@ -5,12 +5,19 @@ const { computeFolds } = require('./fold.js');
 
 const cache = new Map();
 
+const DEFAULT_FIELDS = { level: 'level', parent: 'parent', id: 'id' };
+
+function stringOr(value, fallback) {
+	return typeof value === 'string' ? value : fallback;
+}
+
 function getFieldNames(document) {
 	const config = vscode.workspace.getConfiguration('csvHierarchyFold', document.uri);
+	const fields = config.get('fields', {}) || {};
 	return {
-		level: config.get('levelFields', ['level']),
-		parent: config.get('parentFields', ['parent']),
-		id: config.get('idFields', ['id']),
+		level: stringOr(fields.level, DEFAULT_FIELDS.level),
+		parent: stringOr(fields.parent, DEFAULT_FIELDS.parent),
+		id: stringOr(fields.id, DEFAULT_FIELDS.id),
 	};
 }
 

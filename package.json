@@ -3,7 +3,7 @@
 	"displayName": "CSV Hierarchy Fold",
 	"description": "Fold CSV rows by a level column, or by consecutive rows sharing the same parent value.",
 	"publisher": "montmorill",
-	"version": "0.0.5",
+	"version": "0.0.6",
 	"engines": {
 		"vscode": "^1.74.0"
 	},
@@ -30,35 +30,32 @@
 		"configuration": {
 			"title": "CSV Hierarchy Fold",
 			"properties": {
-				"csvHierarchyFold.levelFields": {
-					"type": "array",
-					"items": {
-						"type": "string"
+				"csvHierarchyFold.fields": {
+					"type": "object",
+					"default": {
+						"level": "level",
+						"parent": "parent",
+						"id": "id"
 					},
-					"default": [
-						"level"
-					],
-					"markdownDescription": "层级列的候选字段名。按数组顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。留空表示不使用 level 折叠。"
-				},
-				"csvHierarchyFold.parentFields": {
-					"type": "array",
-					"items": {
-						"type": "string"
+					"properties": {
+						"level": {
+							"type": "string",
+							"default": "level",
+							"markdownDescription": "层级列的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。留空表示不使用 level 折叠。"
+						},
+						"parent": {
+							"type": "string",
+							"default": "parent",
+							"markdownDescription": "父级列的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。"
+						},
+						"id": {
+							"type": "string",
+							"default": "id",
+							"markdownDescription": "标识列（如 id、code）的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白），用于校验 parent 归属。"
+						}
 					},
-					"default": [
-						"parent"
-					],
-					"markdownDescription": "父级列的候选字段名。按数组顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。"
-				},
-				"csvHierarchyFold.idFields": {
-					"type": "array",
-					"items": {
-						"type": "string"
-					},
-					"default": [
-						"id"
-					],
-					"markdownDescription": "标识列（如 code、id）的候选字段名。按数组顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白），用于校验 parent 归属。"
+					"additionalProperties": false,
+					"markdownDescription": "各角色使用的列名。值可写多个候选名，用逗号分隔，按顺序匹配表头。"
 				}
 			}
 		}

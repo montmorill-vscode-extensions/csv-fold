@@ -63,6 +63,26 @@ function findColumn(header, candidates) {
 }
 
 /**
+ * 把字段名配置解析成候选数组。支持逗号分隔的字符串或数组；
+ * 空字符串表示该角色停用，未提供时使用默认值。
+ * @param {string|string[]|undefined} value
+ * @param {string[]} fallback
+ * @returns {string[]}
+ */
+function parseFieldList(value, fallback) {
+	if (Array.isArray(value)) {
+		return value.map((item) => String(item).trim()).filter((item) => item !== '');
+	}
+	if (typeof value === 'string') {
+		return value
+			.split(',')
+			.map((item) => item.trim())
+			.filter((item) => item !== '');
+	}
+	return fallback;
+}
+
+/**
  * 计算折叠区间。行号从 0 开始，首行视为表头。
  *
  * - 有 level 列：按 level 的严格嵌套关系折叠，父行保持可见，子行折叠。
@@ -71,7 +91,7 @@ function findColumn(header, candidates) {
  * 列按 fieldNames 中的候选名依次匹配表头，第一个命中的生效。
  *
  * @param {string[]} lines 文档的每一行
- * @param {{level?: string[], parent?: string[], id?: string[]}} [fieldNames] 各角色的候选字段名
+ * @param {{level?: string|string[], parent?: string|string[], id?: string|string[]}} [fieldNames] 各角色的候选字段名，可用逗号分隔字符串
  * @returns {{startLine: number, endLine: number}[]}
  */
 function computeFolds(lines, fieldNames) {
@@ -96,9 +116,9 @@ function computeFolds(lines, fieldNames) {
 	}
 
 	const names = {
-		level: fieldNames && Array.isArray(fieldNames.level) ? fieldNames.level : DEFAULT_FIELDS.level,
-		parent: fieldNames && Array.isArray(fieldNames.parent) ? fieldNames.parent : DEFAULT_FIELDS.parent,
-		id: fieldNames && Array.isArray(fieldNames.id) ? fieldNames.id : DEFAULT_FIELDS.id,
+		level: parseFieldList(fieldNames && fieldNames.level, DEFAULT_FIELDS.level),
+		parent: parseFieldList(fieldNames && fieldNames.parent, DEFAULT_FIELDS.parent),
+		id: parseFieldList(fieldNames && fieldNames.id, DEFAULT_FIELDS.id),
 	};
 
 	const folds = [];
@@ -174,4 +194,4 @@ function computeFolds(lines, fieldNames) {
 	return folds;
 }
 
-module.exports = { computeFolds, splitCsvLine, findColumn, DEFAULT_FIELDS };
+module.exports = { computeFolds, splitCsvLine, findColumn, parseFieldList, DEFAULT_FIELDS };

@@ -18,15 +18,17 @@ VSCode 在 `editor.foldingStrategy` 为 `indentation` 时不会调用扩展提�
 
 ## 字段名配置
 
-列名不写死在代码里，可在设置中配置候选字段名。数组按顺序匹配表头，取第一个存在的名字（不区分大小写、忽略首尾空白）。默认为 `["level"]`、`["parent"]`、`["id"]`。
+列名不写死在代码里，可在 `csvHierarchyFold.fields` 中按角色配置候选字段名。值用逗号分隔多个候选名，按顺序匹配表头，取第一个存在的名字（不区分大小写、忽略首尾空白）。默认为 `level`、`parent`、`id`。
 
 ```json
-"csvHierarchyFold.levelFields": ["level", "层级"],
-"csvHierarchyFold.parentFields": ["parent", "父级", "pid"],
-"csvHierarchyFold.idFields": ["id", "code"]
+"csvHierarchyFold.fields": {
+	"level": "level, 层级",
+	"parent": "parent, 父级, pid",
+	"id": "id, code"
+}
 ```
 
-把 `levelFields` 设为 `[]` 可忽略 level，改为按相邻且 `parent` 相同的行分组。
+只写需要覆盖的角色即可，其余沿用默认值。把 `level` 设为空字符串 `""` 可忽略 level，改为按相邻且 `parent` 相同的行分组。
 
 ## 安装
 
