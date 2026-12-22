@@ -274,21 +274,22 @@ A,橙子`,
 <p>有些 CSV 把多个分类塞进一个单元格，用顿号、分号或 <code>；</code> 隔开，每个分类本身还带路径。<code>multiSep</code> 会先把单元格拆成多条路径，再对每条路径分别拆前缀归组。</p>
 <p>当前规则 <code>{ "type": "path", "name": "tags", "multiSep": "；" }</code>：</p>
 <ul>
-	<li>第 2 行的 <code>水果/苹果；生鲜/苹果</code> 拆成 <code>水果/苹果</code> 和 <code>生鲜/苹果</code> 两条路径。</li>
+	<li>第 2 行的 <code>生鲜/蔬菜；促销/蔬菜</code> 拆成 <code>生鲜/蔬菜</code> 和 <code>促销/蔬菜</code>；第 3 行的 <code>水果/苹果；生鲜/苹果</code> 拆成 <code>水果/苹果</code> 和 <code>生鲜/苹果</code>。</li>
 	<li>前缀 <code>生鲜</code> 覆盖全部 4 行 → <strong>第 2 行</strong>折叠第 3–5 行。</li>
-	<li>前缀 <code>水果</code> 覆盖前两行 → <strong>第 2 行</strong>折叠第 3 行。</li>
-	<li>前缀 <code>蔬菜</code> 覆盖后两行 → <strong>第 4 行</strong>折叠第 5 行。</li>
+	<li>前缀 <code>水果</code> 覆盖第 3–5 行 → <strong>第 3 行</strong>折叠第 4–5 行。</li>
+	<li>前缀 <code>水果/香蕉</code> 和 <code>生鲜/香蕉</code> 都覆盖最后两行，区间去重后 → <strong>第 4 行</strong>折叠第 5 行。</li>
 </ul>
-<p>同一行在多个前缀中出现只计一次；某个前缀的行号不连续时，按连续段分别折叠。<code>multiSep</code> 只写一个字符串，按它拆分整个单元格。</p>`,
-			tryIt: '把第 3 行的标签顺序改成 <code>2,生鲜/香蕉；水果/香蕉</code>，前缀集合没有变，折叠区间应该保持一样。',
+<p>三个折叠区间分别从第 2、3、4 行开始，起点各不相同，因此是真正的嵌套折叠：可以先点第 4 行收起到只剩一行，再点第 3 行、第 2 行逐层收起。如果外层和内层的组从同一行开始，编辑器那一行只有一个箭头；把只属于外层组的行放到最前面，起点就错开了。</p>
+<p>不加 <code>multiSep</code> 时，第 3 行只会按 <code>/</code> 拆成 <code>水果</code>、<code>苹果；生鲜</code>、<code>苹果</code>，<code>生鲜</code> 就不会成为覆盖全部行的外层前缀。同一行在多个前缀中出现只计一次；某个前缀的行号不连续时，按连续段分别折叠。</p>`,
+			tryIt: '把第 4 行标签顺序改成 <code>4,生鲜/香蕉；水果/香蕉</code>，前缀集合没有变，折叠区间应保持不变；再临时删掉 <code>multiSep</code> 对比，外层 <code>生鲜</code> 的折叠会消失。',
 			csv: `id,tags
-1,水果/苹果；生鲜/苹果
-2,水果/香蕉；生鲜/香蕉
-3,蔬菜/白菜；生鲜/白菜
-4,蔬菜/番茄；生鲜/番茄`,
+1,生鲜/蔬菜；促销/蔬菜
+2,水果/苹果；生鲜/苹果
+3,水果/香蕉；生鲜/香蕉
+4,水果/香蕉；生鲜/香蕉`,
 			rules: [{ type: 'path', name: 'tags', multiSep: '；' }],
 			parser: defaultParser,
-			expectedFolds: [[2, 5], [2, 3], [4, 5]],
+			expectedFolds: [[2, 5], [3, 5], [4, 5]],
 		},
 		{
 			id: 'prefix-rules',
