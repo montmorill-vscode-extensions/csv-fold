@@ -28,11 +28,19 @@ if (Test-Path $manifest) {
 	foreach ($entry in $entries) {
 		if ($entry.identifier.id -ne $id) { continue }
 		$old = $entry.relativeLocation
+		$oldVersion = $entry.version
 		$entry.version = $pkg.version
 		$entry.relativeLocation = $relative
-		$entry.location.fsPath = $entry.location.fsPath.Replace($old, $relative)
-		$entry.location.path = $entry.location.path.Replace($old, $relative)
-		$entry.location.external = $entry.location.external.Replace($old, $relative)
+		# VSCode 的记录不一定带全 fsPath / path / external，只更新实际存在的字段。
+		foreach ($property in @('fsPath', 'path', 'external')) {
+			$value = $entry.location.$property
+			if ($null -eq $value) { continue }
+			if ($null -ne $old) {
+				$entry.location.$property = $value.Replace($old, $relative)
+			} elseif ($null -ne $oldVersion) {
+				$entry.location.$property = $value.Replace("$id-$oldVersion", $relative)
+			}
+		}
 		$found = $true
 	}
 	if (-not $found) {
