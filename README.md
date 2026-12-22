@@ -1,4 +1,4 @@
-# CSV Tree
+# CSV Fold
 
 让 VSCode 按 CSV 的层级列折叠行。通用扩展，不绑定具体数据集。
 
@@ -20,13 +20,13 @@
 表头名不区分大小写。引号字段里的换行不会被当成新的一行：一条记录跨几个物理行，
 折叠区间就会覆盖这几行。
 
-## 规则配置：`csvTree.rules`
+## 规则配置：`csvFold.rules`
 
-在 `csvTree.rules` 中配置有序规则数组，可以覆盖默认的检测顺序和列名。
+在 `csvFold.rules` 中配置有序规则数组，可以覆盖默认的检测顺序和列名。
 每条规则按需自带列名；所需列不存在或配置无效时自动跳到下一条；全部不适用时回退到内置默认规则。
 
 ```json
-"csvTree.rules": [
+"csvFold.rules": [
 	{ "type": "path", "name": "fullname", "sep": "/" },
 	{ "type": "parent", "name": "id", "parent": "pid" },
 	{ "type": "group", "by": ["部门"] },
@@ -62,7 +62,7 @@
 如果列名不同但仍想沿用“自动选择策略”的行为，可以在 `auto` 规则里直接覆盖列名：
 
 ```json
-"csvTree.rules": [
+"csvFold.rules": [
 	{
 		"type": "auto",
 		"level": "层级",
@@ -89,7 +89,7 @@
 当 `id` 只在分组内唯一（例如不同学院都有 `id=1`），单列 `id`/`pid` 会串树，可以把 `id` 和 `parent` 配成列数组：
 
 ```json
-"csvTree.rules": [
+"csvFold.rules": [
 	{ "type": "parent", "id": ["学院", "id"], "parent": ["学院", "pid"] }
 ]
 ```
@@ -135,7 +135,7 @@
 示例：
 
 ```json
-"csvTree.rules": [
+"csvFold.rules": [
 	{
 		"type": "parent",
 		"name": "id",
@@ -158,10 +158,10 @@
 ]
 ```
 
-## CSV 解析：`csvTree.parser`
+## CSV 解析：`csvFold.parser`
 
 ```json
-"csvTree.parser": {
+"csvFold.parser": {
 	"delimiter": ",",
 	"quote": "\""
 }
@@ -188,7 +188,7 @@ VSCode 在 `editor.foldingStrategy` 为 `indentation` 时不会调用扩展提�
 
 ## 卸载
 
-删除 VSCode 扩展目录下的 `montmorill.csv-tree-*` 目录并重启 VSCode。
+删除 VSCode 扩展目录下的 `montmorill.csv-fold-*` 目录并重启 VSCode。
 
 ## 使用
 

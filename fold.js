@@ -24,7 +24,7 @@ const DEFAULT_DELIMITER = ',';
 const DEFAULT_QUOTE = '"';
 
 const DEFAULT_CONFIG = {
-	section: 'csvTree',
+	section: 'csvFold',
 	parser: { delimiter: DEFAULT_DELIMITER, quote: DEFAULT_QUOTE },
 };
 
@@ -1103,8 +1103,8 @@ function evaluateRules(header, rows, rules) {
  * 计算折叠区间。行号从 0 开始，首条记录视为表头。
  *
  * @param {string[]} lines 文档的每一行
- * @param {any[]} [rules] 层级检测规则（csvTree.rules）；为空时使用内置默认规则
- * @param {{parser?: {delimiter?: string, quote?: string}}} [options] CSV 解析选项（csvTree.parser）
+ * @param {any[]} [rules] 层级检测规则（csvFold.rules）；为空时使用内置默认规则
+ * @param {{parser?: {delimiter?: string, quote?: string}}} [options] CSV 解析选项（csvFold.parser）
  * @returns {{startLine: number, endLine: number}[]}
  */
 function computeFolds(lines, rules, options = {}) {
