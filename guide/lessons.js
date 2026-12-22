@@ -291,6 +291,35 @@ A,橙子`,
 			expectedFolds: [[2, 5], [2, 3], [4, 5]],
 		},
 		{
+			id: 'prefix-rules',
+			title: 'prefix 规则：只用编号的数字前缀折叠',
+			chapter: chapter('06', '第 6 章 · path 路径规则', '06-path.md'),
+			body: `
+<p>行政区划代码这类编号把层级写在<strong>位数</strong>里，没有分隔符：<code>11</code> 是省级，<code>1301</code> 是地市级，<code>130102</code> 是县级。这份表没有 <code>level</code>、<code>parent</code> 或 <code>path</code> 列，默认规则一条都不适用；用 <code>prefix</code> 规则（别名 <code>code</code>）就能只靠编号折叠。</p>
+<p>当前规则 <code>{ "type": "prefix", "name": "code", "lengths": [2, 4, 6] }</code>：按这些长度截取前缀，每个前缀收集拥有它的行，只折叠连续的行段。这里 <code>lengths</code> 省略也可以，因为列里非空取值的长度恰好就是 2、4、6。</p>
+<ul>
+	<li><strong>第 2 行</strong>（北京市，<code>11</code>）折叠第 3–4 行</li>
+	<li><strong>第 5 行</strong>（河北省，<code>13</code>）折叠第 6–10 行</li>
+	<li><strong>第 6 行</strong>（石家庄市，<code>1301</code>）折叠第 7–8 行</li>
+	<li><strong>第 9 行</strong>（唐山市，<code>1302</code>）折叠第 10 行</li>
+</ul>
+<p>注意北京只有 <code>11</code> 和六个区县代码，没有 <code>1101</code> 这一行。北京区县的前缀 <code>1101</code> 因为没有对应的行，不会成为锚点——只有前缀本身也是该列的某个取值时才会折叠它名下的行。如果所有代码都是等宽的 6 位（如 <code>110000</code>、<code>110100</code>、<code>110101</code>），自动推断只能得到 <code>[6]</code>，这时需要显式写 <code>lengths</code>。</p>`,
+			tryIt: '把规则里的 <code>"lengths": [2, 4, 6]</code> 改成 <code>"lengths": [2]</code>，只剩下省/直辖市级别的折叠（第 2–4 行、第 5–10 行）；再改回来就能看到市级的折叠。',
+			csv: `code,name
+11,北京市
+110101,东城区
+110102,西城区
+13,河北省
+1301,石家庄市
+130102,长安区
+130104,桥西区
+1302,唐山市
+130203,路北区`,
+			rules: [{ type: 'prefix', name: 'code', lengths: [2, 4, 6] }],
+			parser: defaultParser,
+			expectedFolds: [[2, 4], [5, 10], [6, 8], [9, 10]],
+		},
+		{
 			id: 'level-validate',
 			title: 'level 规则：用 parent/id 做归属校验',
 			chapter: chapter('07', '第 7 章 · level 规则与 group 分组', '07-level-group.md'),

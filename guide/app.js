@@ -17,6 +17,7 @@
 		composite: '05-composite.csv',
 		'path-rules': '06-path-auto.csv',
 		'path-multi': '06-path-multi.csv',
+		'prefix-rules': '06-code-prefix.csv',
 		'level-validate': '07-level-validate.csv',
 		group: '07-group.csv',
 		'auto-overrides': '08-auto-cn.csv',

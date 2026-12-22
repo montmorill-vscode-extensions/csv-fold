@@ -1,9 +1,9 @@
 {
 	"name": "csv-fold",
 	"displayName": "CSV Fold",
-	"description": "Fold CSV rows by hierarchical rules: parent pointers, level columns, path columns, or consecutive-value groups.",
+	"description": "Fold CSV rows by hierarchical rules: parent pointers, level columns, path columns, code prefixes, or consecutive-value groups.",
 	"publisher": "montmorill",
-	"version": "1.1.2",
+	"version": "1.2.0",
 	"engines": {
 		"vscode": "^1.23.0"
 	},
@@ -16,7 +16,9 @@
 		"folding",
 		"hierarchy",
 		"level",
-		"parent"
+		"parent",
+		"prefix",
+		"code"
 	],
 	"activationEvents": [
 		"onLanguage:csv",
@@ -64,7 +66,7 @@
 					"items": {
 						"type": "object"
 					},
-					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效；为空或全部不适用时使用内置默认规则。通用可选参数：`ignoreCase`（值比较忽略大小写）。规则形态：`{ \"type\": \"path\", \"name\": \"fullname\", \"sep\": \"/\", \"separators\": [\"/\", \"\\\\\", \">\"], \"multiSep\": \"；\" }`（路径，`sep` 省略或 `\"auto\"` 时在 `separators` 中按出现次数自动识别，默认 `/`、`\\`、`>`）、`{ \"type\": \"parent\", \"name\": \"id\", \"parent\": \"pid\", \"level\": \"level\", \"ref\": \"auto\", \"refNames\": [\"name\"], \"refMinCoverage\": 0.1, \"refExclude\": [\"列名\"], \"levelStep\": 1 }`（父子，`ref` 可指定目标列或 `\"auto\"`；支持 `id`/`parent` 数组或映射对象的复合键）、`{ \"type\": \"level\", \"name\": \"level\", \"parent\": \"parent\", \"id\": \"id\" }`（层级）、`{ \"type\": \"group\", \"by\": [\"部门\"] }`（分组；数组表示多列，字符串表示候选列名）、`{ \"type\": \"auto\", \"level\": \"层级\", \"parent\": \"父级\", \"id\": \"标识\", \"path\": \"路径\", \"ref\": \"auto\", \"refNames\": [\"name\"], \"refMinCoverage\": 0.1, \"refExclude\": [], \"levelStep\": 1, \"separators\": [\"/\", \"\\\\\", \">\"], \"multiSep\": \"\", \"ignoreCase\": false }`（内置默认规则，可覆盖列名与上述规则参数，列名设为空字符串停用对应角色）。"
+					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效；为空或全部不适用时使用内置默认规则。通用可选参数：`ignoreCase`（值比较忽略大小写）。规则形态：`{ \"type\": \"path\", \"name\": \"fullname\", \"sep\": \"/\", \"separators\": [\"/\", \"\\\\\", \">\"], \"multiSep\": \"；\" }`（路径，`sep` 省略或 `\"auto\"` 时在 `separators` 中按出现次数自动识别，默认 `/`、`\\`、`>`）、`{ \"type\": \"parent\", \"name\": \"id\", \"parent\": \"pid\", \"level\": \"level\", \"ref\": \"auto\", \"refNames\": [\"name\"], \"refMinCoverage\": 0.1, \"refExclude\": [\"列名\"], \"levelStep\": 1 }`（父子，`ref` 可指定目标列或 `\"auto\"`；支持 `id`/`parent` 数组或映射对象的复合键）、`{ \"type\": \"level\", \"name\": \"level\", \"parent\": \"parent\", \"id\": \"id\" }`（层级）、`{ \"type\": \"prefix\", \"name\": \"code\", \"lengths\": [2, 4, 6] }`（编号前缀，别名 `code`；按 `lengths` 截取列值前缀，只有当前缀本身也是该列的某个取值时才折叠其下连续的行，`lengths` 省略时自动取该列所有非空取值的长度集合）、`{ \"type\": \"group\", \"by\": [\"部门\"] }`（分组；数组表示多列，字符串表示候选列名）、`{ \"type\": \"auto\", \"level\": \"层级\", \"parent\": \"父级\", \"id\": \"标识\", \"path\": \"路径\", \"ref\": \"auto\", \"refNames\": [\"name\"], \"refMinCoverage\": 0.1, \"refExclude\": [], \"levelStep\": 1, \"separators\": [\"/\", \"\\\\\", \">\"], \"multiSep\": \"\", \"ignoreCase\": false }`（内置默认规则，可覆盖列名与上述规则参数，列名设为空字符串停用对应角色）。"
 				},
 				"csvFold.parser": {
 					"type": "object",

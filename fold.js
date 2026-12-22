@@ -884,6 +884,99 @@ function computePathFolds(rows, pathIndex, options) {
 }
 
 /**
+ * 解析 prefix 规则的 lengths 参数：支持数组、逗号分隔字符串或单个数字。
+ * 返回升序去重后的正整数数组；无效项忽略。
+ * @param {any} value
+ * @returns {number[]}
+ */
+function parseLengths(value) {
+	let items;
+	if (Array.isArray(value)) {
+		items = value;
+	} else if (typeof value === 'string') {
+		items = value.split(',');
+	} else if (typeof value === 'number') {
+		items = [value];
+	} else {
+		return [];
+	}
+	const lengths = [];
+	for (const item of items) {
+		const length = Number.parseInt(String(item).trim(), 10);
+		if (Number.isFinite(length) && length > 0 && !lengths.includes(length)) {
+			lengths.push(length);
+		}
+	}
+	lengths.sort((a, b) => a - b);
+	return lengths;
+}
+
+/**
+ * 编号前缀折叠（如行政区划代码）：按 lengths 截取列值前缀，
+ * 只保留在列里实际作为某个取值出现过（更精确地说，等于某个非空单元格）
+ * 的前缀作为锚点，每个锚点折叠名下连续的行段。
+ * lengths 为空时自动取该列所有非空取值的长度集合。
+ *
+ * @param {{line: number, endLine: number, fields: string[]}[]} rows
+ * @param {number} columnIndex
+ * @param {{lengths: number[], ignoreCase?: boolean}} options
+ */
+function computePrefixFolds(rows, columnIndex, options) {
+	const ignoreCase = options.ignoreCase === true;
+	const values = rows.map((row) => cellValue(row, columnIndex, ignoreCase));
+	let lengths = options.lengths && options.lengths.length > 0 ? options.lengths : [];
+	if (lengths.length === 0) {
+		const inferred = new Set();
+		for (const value of values) {
+			if (value !== '') {
+				inferred.add(value.length);
+			}
+		}
+		lengths = Array.from(inferred).sort((a, b) => a - b);
+	}
+	const anchors = new Set(values.filter((value) => value !== ''));
+	const groups = new Map();
+	for (let i = 0; i < rows.length; i++) {
+		const value = values[i];
+		if (value === '') {
+			continue;
+		}
+		const seenPrefixes = new Set();
+		for (const length of lengths) {
+			if (value.length < length) {
+				continue;
+			}
+			const prefix = value.slice(0, length);
+			if (!anchors.has(prefix) || seenPrefixes.has(prefix)) {
+				continue;
+			}
+			seenPrefixes.add(prefix);
+			const indices = groups.get(prefix);
+			if (indices) {
+				if (indices[indices.length - 1] !== i) {
+					indices.push(i);
+				}
+			} else {
+				groups.set(prefix, [i]);
+			}
+		}
+	}
+
+	const folds = [];
+	const seen = new Set();
+	for (const indices of groups.values()) {
+		let start = 0;
+		for (let k = 1; k <= indices.length; k++) {
+			if (k === indices.length || indices[k] !== indices[k - 1] + 1) {
+				addFoldRange(folds, seen, rows[indices[start]].line, rows[indices[k - 1]].endLine, false);
+				start = k;
+			}
+		}
+	}
+	return folds;
+}
+
+/**
  * 连续同值/同元组分组折叠：相邻行在指定列上取值完全相同则折成一组。
  * @param {{line: number, endLine: number, fields: string[]}[]} rows
  * @param {number[]} columnIndices
@@ -915,6 +1008,9 @@ function ruleTypeOf(rule) {
 	if (explicit !== '') {
 		return explicit;
 	}
+	if (rule.lengths !== undefined) {
+		return 'prefix';
+	}
 	if (rule.parent !== undefined || rule.id !== undefined) {
 		return 'parent';
 	}
@@ -936,6 +1032,17 @@ function applyPathRule(header, rows, rule) {
 		separator: rule.sep,
 		multiSeparator: rule.multiSep,
 		separators: parseSeparators(rule.separators),
+		ignoreCase: rule.ignoreCase === true,
+	});
+}
+
+function applyPrefixRule(header, rows, rule) {
+	const prefixIndex = resolveColumn(header, ruleNameOf(rule));
+	if (prefixIndex < 0) {
+		return null;
+	}
+	return computePrefixFolds(rows, prefixIndex, {
+		lengths: parseLengths(rule.lengths),
 		ignoreCase: rule.ignoreCase === true,
 	});
 }
@@ -1164,6 +1271,9 @@ function applyRule(header, rows, rule) {
 	switch (ruleTypeOf(rule)) {
 		case 'path':
 			return applyPathRule(header, rows, rule);
+		case 'prefix':
+		case 'code':
+			return applyPrefixRule(header, rows, rule);
 		case 'parent':
 			return applyParentRule(header, rows, rule);
 		case 'level':

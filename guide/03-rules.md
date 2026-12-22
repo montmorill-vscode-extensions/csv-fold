@@ -85,6 +85,7 @@
 | `path` | `name`（或 `column`） | 按路径列的前缀分级折叠 | 第 6 章 |
 | `parent` | `parent`；`id`（或别名 `name`/`column`，默认候选名 `id`） | 按父子指针建树折叠，支持复合主键 | 第 4、5 章 |
 | `level` | `name`（省略时按 `level` 找列） | 按 level 数值嵌套折叠，可选归属校验 | 第 7 章 |
+| `prefix`（别名 `code`） | `name`（或 `column`）；可选 `lengths` | 按编号前缀折叠（如行政区划代码） | 第 6 章 |
 | `group` | `by`（或 `columns`） | 相邻行在指定列上取值相同则分组折叠 | 第 7 章 |
 | `auto` | 无 | 展开内置默认规则链，可覆盖列名与参数 | 第 8 章 |
 
@@ -106,6 +107,8 @@
 
 { "type": "level", "name": "level", "parent": "parent", "id": "id" }
 
+{ "type": "prefix", "name": "code", "lengths": [2, 4, 6] }
+
 { "type": "group", "by": ["部门", "专业"] }
 { "type": "group", "by": "部门" }
 
@@ -116,10 +119,11 @@
 
 如果没写 `type`，扩展按字段推断：
 
-1. 写了 `parent` 或 `id` → 当作 `parent`
-2. 写了 `by` 或 `columns` → 当作 `group`
-3. 写了 `name`、`column` 或 `sep` → 当作 `path`
-4. 都没有 → 规则无效，不适用
+1. 写了 `lengths` → 当作 `prefix`
+2. 写了 `parent` 或 `id` → 当作 `parent`
+3. 写了 `by` 或 `columns` → 当作 `group`
+4. 写了 `name`、`column` 或 `sep` → 当作 `path`
+5. 都没有 → 规则无效，不适用
 
 例如 `{ "id": "id", "parent": "pid" }` 等价于 `{ "type": "parent", "id": "id", "parent": "pid" }`。注意 `{ "name": "部门" }` 会被推断成 `path` 而不是单列分组；想按单列分组请写 `{ "type": "group", "by": "部门" }`。
 

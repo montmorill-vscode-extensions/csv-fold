@@ -24,13 +24,13 @@
 | [第 3 章 规则配置入门](03-rules.md) | `csvFold.rules` 的排序、回退、类型推断 | `#rules` |
 | [第 4 章 parent 父子指针规则](04-parent.md) | `id`/`parent`/`level`/`ref`，自动识别与消歧 | `#parent-ref` `#parent-duplicate` `#ref-fix` |
 | [第 5 章 复合主键](05-composite.md) | 多列共同标识一行时的父子匹配 | `#composite` |
-| [第 6 章 path 路径规则](06-path.md) | 分隔符自动识别、`multiSep`、连续段折叠 | `#path-rules` `#path-multi` |
+| [第 6 章 path 路径规则](06-path.md) | 分隔符自动识别、`multiSep`、连续段折叠、`prefix` 编号前缀 | `#path-rules` `#path-multi` `#prefix-rules` |
 | [第 7 章 level 规则与 group 分组](07-level-group.md) | 归属校验、按连续相同值分组 | `#level-validate` `#group` |
 | [第 8 章 auto 规则与列名覆盖](08-auto.md) | 只换列名、沿用默认策略，停用角色 | `#auto-overrides` |
 | [第 9 章 CSV 解析 parser](09-parser.md) | 自定义分隔符与引号、多行字段 | `#parser` |
 | [第 10 章 配方、调试与排查](10-recipes-debug.md) | 常见配置模板、Node 调试、故障排查 | — |
 
-交互式课程共 15 课，也可以从 `index.html#课程 id` 直接进入，例如 `index.html#ref-fix`。
+交互式课程共 16 课，也可以从 `index.html#课程 id` 直接进入，例如 `index.html#ref-fix`。
 
 ## 示例文件
 
@@ -49,6 +49,7 @@
 | [`05-composite.csv`](examples/05-composite.csv) | 复合主键父子折叠 | 第 5 章 |
 | [`06-path-auto.csv`](examples/06-path-auto.csv) | 自定义路径列名 + 分隔符自动识别 | 第 6 章 |
 | [`06-path-multi.csv`](examples/06-path-multi.csv) | 一个单元格多条路径（`multiSep`） | 第 6 章 |
+| [`06-code-prefix.csv`](examples/06-code-prefix.csv) | 按编号前缀折叠（`prefix` / `code` 规则） | 第 6 章 |
 | [`07-level-validate.csv`](examples/07-level-validate.csv) | level 规则的 parent/id 归属校验 | 第 7 章 |
 | [`07-group.csv`](examples/07-group.csv) | multi-column group 分组 | 第 7 章 |
 | [`08-auto-cn.csv`](examples/08-auto-cn.csv) | 中文列名的 `auto` 覆盖 | 第 8 章 |

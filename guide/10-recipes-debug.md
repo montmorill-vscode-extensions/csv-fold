@@ -76,6 +76,20 @@ id,parent,level,name
 }
 ```
 
+### 行政区划代码（只用编号前缀）
+
+`省市区县.csv` 这类文件如果只有 `code` 列（没有 `level`/`parent`），或者不想依赖它们：
+
+```json
+{
+	"csvFold.rules": [
+		{ "type": "prefix", "name": "code", "lengths": [2, 4, 6] }
+	]
+}
+```
+
+`11`/`1301`/`130102` 这种变长代码可以省略 `lengths`（自动取该列出现过的长度集合），规则写 `{ "type": "prefix", "name": "code" }` 即可；等宽的 6 位标准代码则要显式写 `"lengths": [2, 4, 6]`。如果文件本身带有 `level,parent,code,...` 且 `parent` 写的是上级 `code`，内置默认规则通过 `ref: "auto"` 就能自动选中 `code` 建树，无需额外配置。
+
 ### 按列分组
 
 ```json
