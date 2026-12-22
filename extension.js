@@ -3,6 +3,19 @@
 const vscode = require('vscode');
 const { computeFolds, DEFAULT_CONFIG } = require('./fold.js');
 
+// 与 package.json 的 activationEvents / configurationDefaults 保持一致。
+// tsv、ssv、csv (pipe) 等语言模式通常由 Rainbow CSV 等扩展注册。
+const SUPPORTED_LANGUAGES = [
+	'csv',
+	'tsv',
+	'ssv',
+	'psv',
+	'csv (pipe)',
+	'csv (semicolon)',
+	'csv (whitespace)',
+	'dynamic csv',
+];
+
 const cache = new Map();
 
 function getConfig(document) {
@@ -18,7 +31,8 @@ function getConfig(document) {
 const provider = {
 	provideFoldingRanges(document) {
 		const { rules, parser } = getConfig(document);
-		const signature = JSON.stringify({ rules, parser });
+		const language = document.languageId;
+		const signature = JSON.stringify({ rules, parser, language });
 		const key = document.uri.toString();
 		const cached = cache.get(key);
 		if (cached && cached.version === document.version && cached.signature === signature) {
@@ -30,7 +44,7 @@ const provider = {
 			lines.push(document.lineAt(i).text);
 		}
 
-		const folds = computeFolds(lines, rules, { parser }).map(
+		const folds = computeFolds(lines, rules, { parser, language }).map(
 			({ startLine, endLine }) =>
 				new vscode.FoldingRange(startLine, endLine, vscode.FoldingRangeKind.Region),
 		);
@@ -42,7 +56,10 @@ const provider = {
 
 function activate(context) {
 	context.subscriptions.push(
-		vscode.languages.registerFoldingRangeProvider({ language: 'csv' }, provider),
+		vscode.languages.registerFoldingRangeProvider(
+			SUPPORTED_LANGUAGES.map((language) => ({ language })),
+			provider,
+		),
 		vscode.workspace.onDidCloseTextDocument((document) => {
 			cache.delete(document.uri.toString());
 		}),

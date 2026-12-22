@@ -19,11 +19,39 @@
 		"parent"
 	],
 	"activationEvents": [
-		"onLanguage:csv"
+		"onLanguage:csv",
+		"onLanguage:tsv",
+		"onLanguage:ssv",
+		"onLanguage:psv",
+		"onLanguage:csv (pipe)",
+		"onLanguage:csv (semicolon)",
+		"onLanguage:csv (whitespace)",
+		"onLanguage:dynamic csv"
 	],
 	"contributes": {
 		"configurationDefaults": {
 			"[csv]": {
+				"editor.foldingStrategy": "auto"
+			},
+			"[tsv]": {
+				"editor.foldingStrategy": "auto"
+			},
+			"[ssv]": {
+				"editor.foldingStrategy": "auto"
+			},
+			"[psv]": {
+				"editor.foldingStrategy": "auto"
+			},
+			"[csv (pipe)]": {
+				"editor.foldingStrategy": "auto"
+			},
+			"[csv (semicolon)]": {
+				"editor.foldingStrategy": "auto"
+			},
+			"[csv (whitespace)]": {
+				"editor.foldingStrategy": "auto"
+			},
+			"[dynamic csv]": {
 				"editor.foldingStrategy": "auto"
 			}
 		},
@@ -41,15 +69,14 @@
 				"csvFold.parser": {
 					"type": "object",
 					"default": {
-						"delimiter": ",",
+						"delimiter": "",
 						"quote": "\""
 					},
 					"properties": {
 						"delimiter": {
 							"type": "string",
-							"minLength": 1,
-							"default": ",",
-							"markdownDescription": "CSV 字段分隔符（取第一个字符），默认 `,`。"
+							"default": "",
+							"markdownDescription": "字段分隔符（取第一个字符）。留空时按当前语言模式自动选择：`csv` 为 `,`，`tsv` 为制表符，`ssv` / `csv (whitespace)` 按空白切分，`psv` / `csv (pipe)` 为 `|`，`csv (semicolon)` 为 `;`，`dynamic csv` 自动探测；其他语言模式默认 `,`。显式设置后对所有语言模式生效。"
 						},
 						"quote": {
 							"type": "string",
@@ -59,7 +86,7 @@
 						}
 					},
 					"additionalProperties": false,
-					"markdownDescription": "CSV 解析选项。"
+					"markdownDescription": "CSV 解析选项（适用于 CSV 及其衍生格式）。"
 				}
 			}
 		}

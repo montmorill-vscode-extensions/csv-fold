@@ -14,14 +14,14 @@
 		{ "type": "parent", "id": "id", "parent": "上级", "level": "层级" }
 	],
 	"csvFold.parser": {
-		"delimiter": ",",
+		"delimiter": "",
 		"quote": "\""
 	}
 }
 ```
 
 - `csvFold.rules`：有序规则数组。留空或省略时使用内置默认规则。
-- `csvFold.parser`：CSV 解析选项（第 9 章）。省略时是 `,` 分隔、`"` 引号。
+- `csvFold.parser`：CSV 解析选项（第 9 章）。`delimiter` 留空时按语言模式自动选择（CSV 为 `,`，TSV 为制表符等），`quote` 默认是 `"`。
 - 保存设置后扩展会清掉缓存，下一次请求折叠区间时按新规则重新计算（交互式页面里结果列表会在输入后自动刷新）。
 
 ## 为什么默认规则在这份表上不生效

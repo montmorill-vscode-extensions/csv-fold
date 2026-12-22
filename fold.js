@@ -23,6 +23,21 @@ const DEFAULT_PATH_SEPARATORS = ['/', '\\', '>'];
 const DEFAULT_DELIMITER = ',';
 const DEFAULT_QUOTE = '"';
 
+// 按 VS Code 语言模式选择默认分隔符，覆盖常见的 CSV 衍生格式。
+// 键均为小写；未列出的语言模式按逗号处理。
+const LANGUAGE_DELIMITERS = {
+	csv: ',',
+	tsv: '\t',
+	ssv: ' ',
+	psv: '|',
+	'csv (pipe)': '|',
+	'csv (semicolon)': ';',
+	'csv (whitespace)': ' ',
+};
+const WHITESPACE_LANGUAGES = new Set(['ssv', 'csv (whitespace)']);
+const DYNAMIC_CSV_LANGUAGES = new Set(['dynamic csv']);
+const DYNAMIC_DELIMITER_CANDIDATES = [',', '\t', ';', '|'];
+
 const DEFAULT_CONFIG = {
 	section: 'csvFold',
 	parser: { delimiter: DEFAULT_DELIMITER, quote: DEFAULT_QUOTE },
@@ -48,12 +63,71 @@ function charOption(value, fallback) {
 	return typeof value === 'string' && value.length > 0 ? value[0] : fallback;
 }
 
-function resolveParser(parser) {
+function languageKey(language) {
+	return typeof language === 'string' ? language.trim().toLowerCase() : '';
+}
+
+function resolveParser(parser, language) {
 	const source = parser && typeof parser === 'object' ? parser : {};
+	const lang = languageKey(language);
+	const configuredDelimiter = charOption(source.delimiter, '');
+	const whitespace = configuredDelimiter === '' && WHITESPACE_LANGUAGES.has(lang);
+	const dynamic = configuredDelimiter === '' && DYNAMIC_CSV_LANGUAGES.has(lang);
+	const delimiter =
+		configuredDelimiter !== ''
+			? configuredDelimiter
+			: whitespace
+				? ' '
+				: LANGUAGE_DELIMITERS[lang] || DEFAULT_DELIMITER;
 	return {
-		delimiter: charOption(source.delimiter, DEFAULT_DELIMITER),
+		delimiter,
 		quote: charOption(source.quote, DEFAULT_QUOTE),
+		whitespace,
+		dynamic,
 	};
+}
+
+/**
+ * 在候选分隔符中挑出首条非空记录里（引号外）出现次数最多的一个，
+ * 用于 dynamic csv 语言模式。没有命中时回到逗号。
+ */
+function detectDelimiter(lines, quote) {
+	let line = '';
+	for (const item of lines) {
+		if (item.trim() !== '') {
+			line = item;
+			break;
+		}
+	}
+	if (line === '') {
+		return DEFAULT_DELIMITER;
+	}
+
+	const counts = new Map(DYNAMIC_DELIMITER_CANDIDATES.map((candidate) => [candidate, 0]));
+	let inQuotes = false;
+	for (let i = 0; i < line.length; i++) {
+		const ch = line[i];
+		if (ch === quote) {
+			if (inQuotes && line[i + 1] === quote) {
+				i += 1;
+			} else {
+				inQuotes = !inQuotes;
+			}
+		} else if (!inQuotes && counts.has(ch)) {
+			counts.set(ch, counts.get(ch) + 1);
+		}
+	}
+
+	let best = DEFAULT_DELIMITER;
+	let bestCount = 0;
+	for (const candidate of DYNAMIC_DELIMITER_CANDIDATES) {
+		const count = counts.get(candidate);
+		if (count > bestCount) {
+			best = candidate;
+			bestCount = count;
+		}
+	}
+	return best;
 }
 
 // ---------------------------------------------------------------------------
@@ -64,26 +138,38 @@ function resolveParser(parser) {
  * 把物理行解析成 CSV 记录，支持 quote 字符包裹与双写转义（如 ""）。
  * 引号内的换行属于同一个字段，记录可能横跨多个物理行。
  * 不在引号内的空行跳过。
+ * 空白分隔模式（ssv / csv (whitespace)）下，连续空白视为一个分隔符，
+ * 行首行尾空白忽略；引号字段内仍保留空白。
  *
  * @param {string[]} lines
  * @param {{delimiter?: string, quote?: string}} [parser]
+ * @param {string} [language] VS Code 语言模式，用于选择默认分隔符
  * @returns {{startLine: number, endLine: number, fields: string[]}[]}
  */
-function parseCsvRecords(lines, parser = {}) {
-	const { delimiter, quote } = resolveParser(parser);
+function parseCsvRecords(lines, parser = {}, language = '') {
+	const resolved = resolveParser(parser, language);
+	const { quote, whitespace } = resolved;
+	const delimiter = resolved.dynamic ? detectDelimiter(lines, quote) : resolved.delimiter;
 	const records = [];
 	let fields = [];
 	let field = '';
+	let fieldStarted = false;
 	let inQuotes = false;
 	let startLine = -1;
 
 	const finish = (endLine) => {
-		fields.push(field);
+		// 空白分隔模式没有空字段：行尾空白切分后不再补一个空字段。
+		if (!whitespace || fieldStarted || fields.length === 0) {
+			fields.push(field);
+		}
 		records.push({ startLine, endLine, fields });
 		fields = [];
 		field = '';
+		fieldStarted = false;
 		startLine = -1;
 	};
+
+	const isSeparator = (ch) => (whitespace ? ch === ' ' || ch === '\t' : ch === delimiter);
 
 	for (let i = 0; i < lines.length; i++) {
 		const line = lines[i];
@@ -107,13 +193,25 @@ function parseCsvRecords(lines, parser = {}) {
 				} else {
 					field += ch;
 				}
+				fieldStarted = true;
 			} else if (ch === quote && field === '') {
 				inQuotes = true;
-			} else if (ch === delimiter) {
-				fields.push(field);
-				field = '';
+				fieldStarted = true;
+			} else if (isSeparator(ch)) {
+				if (whitespace) {
+					if (fieldStarted) {
+						fields.push(field);
+						field = '';
+						fieldStarted = false;
+					}
+				} else {
+					fields.push(field);
+					field = '';
+					fieldStarted = false;
+				}
 			} else {
 				field += ch;
+				fieldStarted = true;
 			}
 		}
 
@@ -1104,13 +1202,15 @@ function evaluateRules(header, rows, rules) {
  *
  * @param {string[]} lines 文档的每一行
  * @param {any[]} [rules] 层级检测规则（csvFold.rules）；为空时使用内置默认规则
- * @param {{parser?: {delimiter?: string, quote?: string}}} [options] CSV 解析选项（csvFold.parser）
+ * @param {{parser?: {delimiter?: string, quote?: string}, language?: string}} [options] CSV 解析选项（csvFold.parser）与语言模式
  * @returns {{startLine: number, endLine: number}[]}
  */
 function computeFolds(lines, rules, options = {}) {
 	let header = null;
 	const rows = [];
-	for (const record of parseCsvRecords(lines, options && options.parser)) {
+	const parser = options && options.parser;
+	const language = options && options.language;
+	for (const record of parseCsvRecords(lines, parser, language)) {
 		if (header === null) {
 			header = record.fields.map((field) => field.trim().toLowerCase());
 			continue;

@@ -164,18 +164,33 @@
 
 ```json
 "csvFold.parser": {
-	"delimiter": ",",
+	"delimiter": "",
 	"quote": "\""
 }
 ```
 
-- `delimiter`：字段分隔符（取第一个字符），默认 `,`
+- `delimiter`：字段分隔符（取第一个字符）。留空时按当前语言模式自动选择，见下表；显式设置后对所有语言模式生效
 - `quote`：引号字符（取第一个字符），默认 `"`；字段内的引号用双写转义
+
+## 衍生格式
+
+除 `csv` 外，扩展同时支持常见的 CSV 衍生语言模式（`tsv`、`csv (pipe)` 等通常由 Rainbow CSV 等扩展注册）：
+
+| 语言模式 | 默认分隔符 | 说明 |
+|---|---|---|
+| `csv` | `,` | 普通 CSV |
+| `tsv` | 制表符 `\t` | 制表符分隔 |
+| `ssv` / `csv (whitespace)` | 空白 | 连续空格/制表符视为一个分隔符，行首行尾空白忽略 |
+| `psv` / `csv (pipe)` | `\|` | 竖线分隔 |
+| `csv (semicolon)` | `;` | 分号分隔 |
+| `dynamic csv` | 自动探测 | 在 `,`、`\t`、`;`、`\|` 中按首行出现次数选择 |
+
+其他语言模式按 `,` 处理。需要覆盖语言默认值时，在 `csvFold.parser.delimiter` 里显式指定分隔符即可。
 
 ## 折叠策略
 
 VSCode 在 `editor.foldingStrategy` 为 `indentation` 时不会调用扩展提供的折叠区间。
-本扩展为 `[csv]` 贡献了语言级默认值 `"editor.foldingStrategy": "auto"`，
+本扩展为上述所有语言模式贡献了语言级默认值 `"editor.foldingStrategy": "auto"`，
 其优先级高于全局的普通设置，因此即使全局设成了 `indentation` 也能正常折叠。
 
 ## 安装
