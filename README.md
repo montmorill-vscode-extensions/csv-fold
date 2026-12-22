@@ -59,7 +59,22 @@ VSCode 在 `editor.foldingStrategy` 为 `indentation` 时不会调用扩展提�
 
 ## 规则式检测：`csvTree.rules`
 
-需要按固定优先级决定“用哪一列当层级”时，可以配置 `csvTree.rules`（数组，按顺序尝试，第一条所需列都存在的规则生效；都没有命中时回退到 `csvTree.fields` 的自动检测）：
+`csvTree.rules` 的默认值就是旧版自动检测逻辑的新版写法，按顺序为：
+
+```json
+[
+	{ "type": "parent", "name": "id", "parent": "parent", "level": "level", "ref": "auto" },
+	{ "type": "level", "name": "level", "id": "id" },
+	{ "type": "level", "name": "level" },
+	{ "type": "group", "by": "parent" },
+	{ "name": "path, 路径, 部门路径", "sep": "auto" }
+]
+```
+
+即：有 level+parent 时按 parent 建树（ref 自动识别，识别失败退回 level 折叠）；只有 level 时按 level 折叠；没有 level 时按相邻 parent 分组；都没有时按路径列折叠。
+`csvTree.fields` 是 `rules` 的兼容别名：自定义 `fields` 时会翻译成等价规则执行（复合主键、禁用 level、自定义列名等），且优先于默认规则，不会出现默认规则抢先命中的情况。
+
+需要按固定优先级决定“用哪一列当层级”时，可以在 `csvTree.rules` 中配置自己的规则（数组，按顺序尝试，第一条所需列都存在的规则生效；都没有命中时回退到自定义 `csvTree.fields` 翻译出的规则，否则回退到默认规则）：
 
 ```json
 "csvTree.rules": [
@@ -79,7 +94,7 @@ VSCode 在 `editor.foldingStrategy` 为 `indentation` 时不会调用扩展提�
 | `{ "type": "parent", "id": ["学院","id"], "parent": { "学院": "学院", "pid": "id" } }` | 复合主键父子折叠，写法见下一节 |
 | `{ "type": "level", "name": "level" }` | 只按 level 列嵌套折叠。可加 `"parent": "parent", "id": "id"` 启用旧版带 id 前缀校验的 level 栈折叠（`computeLevelFolds`） |
 | `{ "type": "group", "by": ["部门","专业"] }` | 相邻行在指定列取值相同就折成一组 |
-| `{ "type": "auto" }` | 使用内置默认配置（`DEFAULT_CONFIG.fields`，与 `csvTree.fields` 默认值一致）的旧自动检测，不读取用户的 `csvTree.fields` 配置 |
+| `{ "type": "auto" }` | 按内置默认规则执行（即上面的默认规则），不读取用户的 `csvTree.fields` 配置 |
 
 规则所需的列不存在或配置无效时自动跳到下一条规则；`parent` 规则没有 `level` 也能建树（同名候选取行号最近的）。
 

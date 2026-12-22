@@ -32,11 +32,36 @@
 			"properties": {
 				"csvTree.rules": {
 					"type": "array",
-					"default": [],
+					"default": [
+						{
+							"type": "parent",
+							"name": "id",
+							"parent": "parent",
+							"level": "level",
+							"ref": "auto"
+						},
+						{
+							"type": "level",
+							"name": "level",
+							"id": "id"
+						},
+						{
+							"type": "level",
+							"name": "level"
+						},
+						{
+							"type": "group",
+							"by": "parent"
+						},
+						{
+							"name": "path, 路径, 部门路径",
+							"sep": "auto"
+						}
+					],
 					"items": {
 						"type": "object"
 					},
-					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效；为空时沿用 `csvTree.fields` 的自动检测。规则形态：`{ \"name\": \"fullname\", \"sep\": \"/\" }`（路径）、`{ \"name\": \"id\", \"parent\": \"pid\" }`（父子，可配 `level`/`ref` 或复合键数组/对象）、`{ \"type\": \"level\", \"name\": \"level\" }`、`{ \"type\": \"group\", \"by\": [\"部门\"] }`、`{ \"type\": \"auto\" }`。"
+					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效。默认规则等价于旧版自动检测（level+parent 建树、level 折叠、相邻 parent 分组、路径折叠）；为空时直接从 `csvTree.fields` 翻译出的规则检测。`csvTree.fields` 是 `rules` 的兼容别名。规则形态：`{ \"name\": \"fullname\", \"sep\": \"/\" }`（路径）、`{ \"name\": \"id\", \"parent\": \"pid\" }`（父子，可配 `level`/`ref` 或复合键数组/对象）、`{ \"type\": \"level\", \"name\": \"level\" }`、`{ \"type\": \"group\", \"by\": [\"部门\"] }`、`{ \"type\": \"auto\" }`。"
 				},
 				"csvTree.fields": {
 					"type": "object",

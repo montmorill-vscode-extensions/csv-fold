@@ -81,6 +81,16 @@ function splitCsvLine(line) {
 	return records.length > 0 ? records[0].fields : [''];
 }
 
+// 默认规则：把旧版 fields 自动检测的优先级写成新版 rules 配置。
+// 按 level+parent+id 建树，否则退回各形态的 level 折叠；无 level 时按 parent 分组；最后按路径折叠。
+const DEFAULT_RULES = [
+	{ type: 'parent', name: 'id', parent: 'parent', level: 'level', ref: 'auto' },
+	{ type: 'level', name: 'level', id: 'id' },
+	{ type: 'level', name: 'level' },
+	{ type: 'group', by: 'parent' },
+	{ name: 'path, 路径, 部门路径', sep: 'auto' },
+];
+
 // Defaults. Field names / hint keywords live here rather than scattered through the code.
 // Items under hints can be overridden via csvTree.hints.* configuration.
 const DEFAULT_CONFIG = {
@@ -90,9 +100,9 @@ const DEFAULT_CONFIG = {
 		parent: ['parent'],
 		id: ['id'],
 		ref: [],
-		path: ['path'],
+		path: ['path', '路径', '部门路径'],
 	},
-	rules: [],
+	rules: DEFAULT_RULES,
 	hints: {
 		// Column names preferred as display targets when auto-detecting the column parent points to.
 		names: ['name'],
@@ -874,18 +884,83 @@ function computeGroupFolds(rows, columnIndices) {
 	return folds;
 }
 
+function arraysEqual(a, b) {
+	return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
 /**
- * 把旧版 fields 配置的自动检测逻辑抽出来，供 hierarchy 中的 auto 规则和兜底调用。
- * @param {string[]} header
- * @param {{line: number, endLine: number, fields: string[]}[]} rows
+ * fieldNames 是否就是默认的 fields 配置（未自定义）。
+ * 默认时使用内建 DEFAULT_RULES；自定义时翻译成等价规则（fields 是 rules 的兼容别名）。
  * @param {any} fieldNames
  */
-function computeLegacyFolds(header, rows, fieldNames, hints = DEFAULT_CONFIG.hints) {
+function fieldsAreDefault(fieldNames) {
+	if (fieldNames === undefined || fieldNames === null) {
+		return true;
+	}
+	if (typeof fieldNames !== 'object') {
+		return false;
+	}
+	const defaults = DEFAULT_CONFIG.fields;
+	for (const role of ['level', 'parent', 'id', 'ref', 'path']) {
+		const raw = fieldNames[role];
+		if (raw === undefined) {
+			continue;
+		}
+		// 复合主键（数组 / 映射对象）只属于旧版配置。
+		if (raw !== null && typeof raw === 'object') {
+			return false;
+		}
+		if (!arraysEqual(parseFieldList(raw, defaults[role]), defaults[role])) {
+			return false;
+		}
+	}
+	return true;
+}
+
+function deepEqual(left, right) {
+	if (left === right) {
+		return true;
+	}
+	if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null) {
+		return false;
+	}
+	if (Array.isArray(left) !== Array.isArray(right)) {
+		return false;
+	}
+	if (Array.isArray(left)) {
+		return left.length === right.length && left.every((item, index) => deepEqual(item, right[index]));
+	}
+	const leftKeys = Object.keys(left).filter((key) => left[key] !== undefined);
+	const rightKeys = Object.keys(right).filter((key) => right[key] !== undefined);
+	return (
+		leftKeys.length === rightKeys.length &&
+		leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && deepEqual(left[key], right[key]))
+	);
+}
+
+/**
+ * 配置的规则是否就是内建默认规则（等于旧版自动检测的新版写法）。
+ * 自定义 fields 时默认规则让位给 fields 翻译出的规则。
+ * @param {any[]} rules
+ */
+function isDefaultRules(rules) {
+	return Array.isArray(rules) && deepEqual(rules, DEFAULT_RULES);
+}
+
+/**
+ * 把旧版 fields 配置翻译成等价的默认规则链（fields 是 rules 的兼容别名）。
+ * 翻译结果沿用旧版的判定优先级：复合主键 → 有 level 时建树或层级折叠 →
+ * 无 level 时按相邻 parent 分组 → 路径折叠；所需列不存在时不返回对应规则。
+ *
+ * @param {string[]} header 已小写化的表头
+ * @param {{line: number, endLine: number, fields: string[]}[]} rows
+ * @param {any} fieldNames
+ * @returns {any[]}
+ */
+function fieldsToRules(header, rows, fieldNames, hints = DEFAULT_CONFIG.hints) {
+	const defaults = DEFAULT_CONFIG.fields;
 	const rawId = fieldNames && fieldNames.id;
 	const rawParent = fieldNames && fieldNames.parent;
-	const composite = parseCompositeKey(header, rawId, rawParent);
-
-	const defaults = DEFAULT_CONFIG.fields;
 	const names = {
 		level: parseFieldList(fieldNames && fieldNames.level, defaults.level),
 		parent: parseFieldList(rawParent, defaults.parent),
@@ -899,27 +974,57 @@ function computeLegacyFolds(header, rows, fieldNames, hints = DEFAULT_CONFIG.hin
 	const idIndex = findColumn(header, names.id);
 	const pathIndex = findColumn(header, names.path);
 
-	let folds;
+	const composite = parseCompositeKey(header, rawId, rawParent);
 	if (composite) {
-		folds = computeTreeFolds(rows, levelIndex, -1, -1, compositeKeyFns(composite), hints);
-	} else if (levelIndex >= 0) {
+		const rule = { type: 'parent', id: rawId, parent: rawParent };
+		if (levelIndex >= 0) {
+			rule.level = header[levelIndex];
+		}
+		return [rule];
+	}
+
+	if (levelIndex >= 0) {
+		const levelName = header[levelIndex];
 		const explicitRef = findColumn(header, names.ref);
 		const refIndex =
 			explicitRef >= 0
 				? explicitRef
 				: detectParentRef(header, rows, parentIndex, levelIndex, idIndex, hints).index;
-		folds =
-			refIndex >= 0
-				? computeTreeFolds(rows, levelIndex, parentIndex, refIndex, null, hints)
-				: computeLevelFolds(rows, levelIndex, parentIndex, idIndex);
-	} else if (parentIndex >= 0) {
-		folds = computeFlatFolds(rows, parentIndex);
-	} else if (pathIndex >= 0) {
-		folds = computePathFolds(rows, pathIndex, { separators: hints.pathSeparators });
-	} else {
-		folds = [];
+
+		if (refIndex >= 0 && parentIndex >= 0) {
+			const rule = {
+				type: 'parent',
+				parent: header[parentIndex],
+				level: levelName,
+				ref: header[refIndex],
+			};
+			if (idIndex >= 0) {
+				rule.name = header[idIndex];
+			}
+			return [rule];
+		}
+		if (refIndex >= 0) {
+			// 没有 parent 列时按 parent 建树等价于按 level 嵌套。
+			return [{ type: 'level', name: levelName }];
+		}
+		// 没有可用的 ref：用带 id 校验的 level 栈折叠；无 id 列时等价于纯 level 折叠。
+		if (idIndex >= 0) {
+			const rule = { type: 'level', name: levelName, id: header[idIndex] };
+			if (parentIndex >= 0) {
+				rule.parent = header[parentIndex];
+			}
+			return [rule];
+		}
+		return [{ type: 'level', name: levelName }];
 	}
-	return folds;
+
+	if (parentIndex >= 0) {
+		return [{ type: 'group', by: header[parentIndex] }];
+	}
+	if (pathIndex >= 0) {
+		return [{ name: header[pathIndex], sep: 'auto' }];
+	}
+	return [];
 }
 
 /**
@@ -997,14 +1102,24 @@ function computeHierarchyRule(header, rows, rule, fieldNames, hints = DEFAULT_CO
 		if (typeof parentCfg === 'object') {
 			return null;
 		}
-		const idIndex = columnOf(idCfgSingle, defaults.id);
 		const parentIndex = columnOf(parentCfg, defaults.parent);
-		if (idIndex < 0 || parentIndex < 0) {
+		if (parentIndex < 0) {
 			return null;
 		}
 
 		const refRaw = rule.ref !== undefined && rule.ref !== null ? String(rule.ref).trim() : '';
-		if (refRaw.toLowerCase() === 'auto') {
+		const refIsAuto = refRaw.toLowerCase() === 'auto';
+		let refIndex = -1;
+		if (!refIsAuto && refRaw !== '') {
+			refIndex = columnOf(refRaw, []);
+			if (refIndex < 0) {
+				return null;
+			}
+		}
+
+		const idIndex = columnOf(idCfgSingle, defaults.id);
+		if (refIsAuto) {
+			// id 列可以不存在：detectParentRef 会排除 parent/level 后自行寻找目标列。
 			const detected = detectParentRef(header, rows, parentIndex, levelIndex, idIndex, hints).index;
 			if (detected >= 0) {
 				return computeTreeFolds(rows, levelIndex, parentIndex, detected, null, hints);
@@ -1014,9 +1129,12 @@ function computeHierarchyRule(header, rows, rule, fieldNames, hints = DEFAULT_CO
 				? computeLevelFolds(rows, levelIndex, parentIndex, idIndex)
 				: computeFlatFolds(rows, parentIndex);
 		}
-		const refIndex = refRaw === '' ? idIndex : columnOf(refRaw, []);
-		if (refIndex < 0) {
-			return null;
+		if (refRaw === '') {
+			// 未指定 ref 时默认指向 id 列。
+			if (idIndex < 0) {
+				return null;
+			}
+			refIndex = idIndex;
 		}
 		return computeTreeFolds(rows, levelIndex, parentIndex, refIndex, null, hints);
 	}
@@ -1061,10 +1179,24 @@ function computeHierarchyRule(header, rows, rule, fieldNames, hints = DEFAULT_CO
 	}
 
 	if (type === 'auto') {
-		// auto 使用内置默认 config，不依赖用户是否配置了 csvTree.fields。
-		return computeLegacyFolds(header, rows, defaults, hints);
+		// auto 使用内置默认规则，不依赖用户是否配置了 csvTree.fields。
+		const folds = evaluateRules(header, rows, DEFAULT_RULES, fieldNames, hints);
+		return folds === null ? [] : folds;
 	}
 
+	return null;
+}
+
+/**
+ * 按顺序尝试规则列表，返回第一条适用规则的结果；全部不适用时返回 null。
+ */
+function evaluateRules(header, rows, rules, fieldNames, hints) {
+	for (const rule of rules) {
+		const candidate = computeHierarchyRule(header, rows, rule, fieldNames, hints);
+		if (candidate !== null) {
+			return candidate;
+		}
+	}
 	return null;
 }
 
@@ -1102,18 +1234,20 @@ function computeFolds(lines, fieldNames, hierarchy, hints) {
 	}
 
 	const effectiveHints = resolveHints(hints);
+	const defaultFields = fieldsAreDefault(fieldNames);
+	const configured = Array.isArray(hierarchy) ? hierarchy : [];
+	const skipDefaultRules = !defaultFields && isDefaultRules(configured);
+	const fieldsRules = defaultFields ? DEFAULT_RULES : fieldsToRules(header, rows, fieldNames, effectiveHints);
 	let folds = null;
-	if (Array.isArray(hierarchy) && hierarchy.length > 0) {
-		for (const rule of hierarchy) {
-			const candidate = computeHierarchyRule(header, rows, rule, fieldNames, effectiveHints);
-			if (candidate !== null) {
-				folds = candidate;
-				break;
-			}
-		}
+	if (configured.length > 0 && !skipDefaultRules) {
+		folds = evaluateRules(header, rows, configured, fieldNames, effectiveHints);
+	}
+	if (folds === null && !(defaultFields && isDefaultRules(configured))) {
+		// 自定义 fields 作为 rules 的兼容别名：翻译成等价规则后尝试；默认 fields 用 DEFAULT_RULES。
+		folds = evaluateRules(header, rows, fieldsRules, fieldNames, effectiveHints);
 	}
 	if (folds === null) {
-		folds = computeLegacyFolds(header, rows, fieldNames, effectiveHints);
+		folds = [];
 	}
 
 	folds.sort((a, b) => a.startLine - b.startLine || b.endLine - a.endLine);
@@ -1133,5 +1267,6 @@ module.exports = {
 	parseCompositeKey,
 	DEFAULT_FIELDS,
 	DEFAULT_CONFIG,
+	DEFAULT_RULES,
 	resolveHints,
 };
