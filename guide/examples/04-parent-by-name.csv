@@ -1,0 +1,6 @@
+level,id,parent,name
+1,,,总部
+2,dept-tech,总部,技术部
+3,team-fe,技术部,前端组
+3,team-be,技术部,后端组
+2,dept-ops,总部,运营部

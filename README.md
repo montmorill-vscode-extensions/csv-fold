@@ -2,6 +2,8 @@
 
 让 VSCode 按 CSV 的层级列折叠行。通用扩展，不绑定具体数据集。
 
+> 新手教程：阅读 [`guide/README.md`](guide/README.md)，或直接用浏览器打开 [`guide/index.html`](guide/index.html) 在交互式演练场里边改边学。
+
 默认行为按以下顺序检测层级，第一条所需列存在的规则生效：
 
 1. 有 `level` 和 `parent` 列：按 `parent` 关系建树折叠（父行可见，子树收起）。

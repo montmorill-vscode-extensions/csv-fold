@@ -1134,4 +1134,9 @@ function computeFolds(lines, rules, options = {}) {
 	return folds;
 }
 
-module.exports = { computeFolds, DEFAULT_CONFIG };
+// 同时支持 Node（require）和浏览器（guide/index.html 直接 <script> 加载）。
+if (typeof module !== 'undefined' && module.exports) {
+	module.exports = { computeFolds, DEFAULT_CONFIG };
+} else if (typeof globalThis !== 'undefined') {
+	globalThis.csvFold = { computeFolds, DEFAULT_CONFIG };
+}

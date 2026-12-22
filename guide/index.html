@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>CSV Fold 交互式教程</title>
+	<meta name="description" content="CSV Fold 的渐进式交互式教程：在浏览器里编辑 CSV 与规则，实时观察折叠区间。">
+	<script>
+		(function () {
+			var theme = 'light';
+			try {
+				theme = localStorage.getItem('csvfold-guide-theme');
+				if (theme !== 'light' && theme !== 'dark') {
+					theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+				}
+			} catch (error) {
+				theme = 'light';
+			}
+			document.documentElement.dataset.theme = theme;
+		})();
+	</script>
+	<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+	<header class="topbar">
+		<a class="brand" href="index.html">
+			<span class="brand-mark" aria-hidden="true">
+				<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+					<path d="M4 6h16"></path>
+					<path d="M4 12h9"></path>
+					<path d="M4 18h5"></path>
+					<path d="M16 14l3 3 3-3"></path>
+				</svg>
+			</span>
+			<span class="brand-text">
+				<span class="brand-name">CSV Fold</span>
+				<span class="brand-sub">交互式教程</span>
+			</span>
+		</a>
+		<div class="topbar-actions">
+			<a class="topbar-link" href="README.md">手册目录</a>
+			<button id="theme-toggle" class="btn icon" type="button">深色模式</button>
+		</div>
+	</header>
+
+	<div class="shell">
+		<nav class="sidebar" id="sidebar" aria-label="课程目录"></nav>
+
+		<main class="main">
+			<div class="mobile-lesson">
+				<select id="lesson-select" aria-label="选择课程"></select>
+			</div>
+
+			<article class="lesson">
+				<div class="lesson-meta">
+					<span class="chip" id="lesson-chapter"></span>
+					<span id="lesson-count"></span>
+					<span class="spacer"></span>
+					<a id="chapter-link" href="README.md">查看对应章节原文 →</a>
+				</div>
+				<h1 id="lesson-title">正在加载课程……</h1>
+				<div class="lesson-body" id="lesson-body"></div>
+				<div class="try" id="try-it"></div>
+			</article>
+
+			<section class="workspace" aria-label="动手演练">
+				<div class="workspace-head">
+					<div>
+						<h2 class="workspace-title">动手演练</h2>
+						<p class="workspace-sub">修改 CSV 或 settings.json，折叠结果实时更新（对应 VS Code 设置 csvFold.rules / csvFold.parser）。</p>
+					</div>
+					<div class="actions">
+						<button id="btn-fold-all" class="btn" type="button">全部折叠</button>
+						<button id="btn-unfold-all" class="btn" type="button">全部展开</button>
+						<button id="btn-copy" class="btn" type="button">复制配置</button>
+						<button id="btn-reset" class="btn" type="button">恢复本课示例</button>
+					</div>
+				</div>
+
+				<p id="fallback-note" class="fallback-note" hidden></p>
+
+				<div class="editors">
+					<div class="editor-panel">
+						<div class="panel-head">
+							<span>CSV 示例</span>
+							<span class="panel-note" id="example-file"></span>
+						</div>
+						<div id="csv-editor" class="editor-host" hidden></div>
+						<pre id="csv-static" class="static-code" aria-label="CSV 示例静态预览"></pre>
+					</div>
+					<div class="editor-panel">
+						<div class="panel-head">
+							<span>settings.json</span>
+							<span class="panel-note">csvFold.rules / csvFold.parser</span>
+						</div>
+						<div id="settings-editor" class="editor-host" hidden></div>
+						<pre id="settings-static" class="static-code" aria-label="settings.json 静态预览"></pre>
+					</div>
+				</div>
+
+				<div id="status-line" class="status-line" role="status"></div>
+
+				<div class="result-panel">
+					<div class="result-head">
+						<div class="result-title">
+							折叠区间
+							<span id="result-badge" class="badge ok"></span>
+						</div>
+						<div id="result-stats" class="result-stats"></div>
+					</div>
+					<div id="fold-list" class="fold-list"></div>
+				</div>
+
+				<nav class="pager" aria-label="课程翻页">
+					<button id="btn-prev" class="btn" type="button">
+						<span class="pager-label">← 上一课</span>
+						<span id="prev-title" class="pager-title"></span>
+					</button>
+					<button id="btn-next" class="btn next" type="button">
+						<span class="pager-label">下一课 →</span>
+						<span id="next-title" class="pager-title"></span>
+					</button>
+				</nav>
+			</section>
+		</main>
+	</div>
+
+	<script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.js" onerror="window.__monacoLoaderFailed = true"></script>
+	<script src="../fold.js"></script>
+	<script src="lessons.js"></script>
+	<script src="app.js"></script>
+</body>
+</html>
