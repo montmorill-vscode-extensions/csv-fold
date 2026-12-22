@@ -1,9 +1,9 @@
 {
-	"name": "csv-hierarchy-fold",
-	"displayName": "CSV Hierarchy Fold",
-	"description": "Fold CSV rows by a level column, or by consecutive rows sharing the same parent value.",
+	"name": "csv-tree",
+	"displayName": "CSV Tree",
+	"description": "Fold CSV rows by a level column, by consecutive rows sharing a parent value, or by a slash-separated (path) column. The column that parent refers to is detected automatically.",
 	"publisher": "montmorill",
-	"version": "0.0.7",
+	"version": "0.0.9",
 	"engines": {
 		"vscode": "^1.74.0"
 	},
@@ -28,14 +28,24 @@
 			}
 		},
 		"configuration": {
-			"title": "CSV Hierarchy Fold",
+			"title": "CSV Tree",
 			"properties": {
-				"csvHierarchyFold.fields": {
+				"csvTree.rules": {
+					"type": "array",
+					"default": [],
+					"items": {
+						"type": "object"
+					},
+					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效；为空时沿用 `csvTree.fields` 的自动检测。规则形态：`{ \"name\": \"fullname\", \"sep\": \"/\" }`（路径）、`{ \"name\": \"id\", \"parent\": \"pid\" }`（父子，可配 `level`/`ref` 或复合键数组/对象）、`{ \"type\": \"level\", \"name\": \"level\" }`、`{ \"type\": \"group\", \"by\": [\"部门\"] }`、`{ \"type\": \"auto\" }`。"
+				},
+				"csvTree.fields": {
 					"type": "object",
 					"default": {
 						"level": "level",
 						"parent": "parent",
-						"id": "id"
+						"id": "id",
+						"ref": "",
+						"path": "path,路径,部门路径"
 					},
 					"properties": {
 						"level": {
@@ -44,18 +54,110 @@
 							"markdownDescription": "层级列的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。留空表示不使用 level 折叠。"
 						},
 						"parent": {
-							"type": "string",
 							"default": "parent",
-							"markdownDescription": "父级列的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。"
+							"anyOf": [
+								{
+									"type": "string",
+									"markdownDescription": "父级列的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"markdownDescription": "复合主键的父级列列表，按位置对应 `id` 数组，例如 `id: [\"学院\", \"id\"]` 配 `parent: [\"学院\", \"pid\"]`。"
+								},
+								{
+									"type": "object",
+									"additionalProperties": {
+										"type": "string"
+									},
+									"markdownDescription": "复合主键的显式映射：键是当前行的列，值是 `id` 数组里的父级键列，例如 `{ \"学院\": \"学院\", \"pid\": \"id\" }`。"
+								}
+							]
 						},
 						"id": {
-							"type": "string",
 							"default": "id",
-							"markdownDescription": "标识列（如 id、code）的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白），用于校验 parent 归属。"
+							"anyOf": [
+								{
+									"type": "string",
+									"markdownDescription": "标识列（如 id、code）的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白），用于校验 parent 归属。"
+								},
+								{
+									"type": "array",
+									"items": {
+										"type": "string"
+									},
+									"markdownDescription": "复合主键的列名列表，例如 `[\"学院\", \"id\"]`。与 `parent` 数组按位置对应，或与 `parent` 对象映射配合使用。"
+								}
+							]
+						},
+						"ref": {
+							"type": "string",
+							"default": "",
+							"markdownDescription": "parent 列指向的目标列的候选字段名，逗号分隔。留空（默认）时自动识别：统计每个列覆盖了多少个 parent 取值，覆盖率最高者胜出，同分时优先 `id`，其次 `name`/`title`/`label`。只有在自动识别不对时才需要手动指定。"
+						},
+						"path": {
+							"type": "string",
+							"default": "path,路径,部门路径",
+							"markdownDescription": "路径列的候选字段名，逗号分隔。取值形如 `学院/专业/班级`。在没有 `level`、`parent` 列时启用：按分隔符（自动在 `/`、`>`、`\\`、`|` 中识别）拆成层级，每一级前缀各折叠自己名下连续的行。留空表示不使用路径折叠。"
 						}
 					},
 					"additionalProperties": false,
-					"markdownDescription": "各角色使用的列名。值可写多个候选名，用逗号分隔，按顺序匹配表头。"
+					"markdownDescription": "各角色使用的列名。字符串可写多个候选名（逗号分隔）；`id`/`parent` 也支持数组或对象来声明复合主键。"
+				},
+				"csvTree.hints": {
+					"type": "object",
+					"default": {
+						"names": [
+							"name"
+						],
+						"pathSeparators": [
+							"/",
+							"\\",
+							">"
+						],
+						"refMinCoverage": 0.1,
+						"levelStep": 1
+					},
+					"properties": {
+						"names": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"default": [
+								"name"
+							],
+							"markdownDescription": "自动识别 parent 指向列时，优先当作“显示名”的列名提示（同覆盖率下排在 id 列之后、普通列之前）。"
+						},
+						"pathSeparators": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							},
+							"default": [
+								"/",
+								"\\",
+								">"
+							],
+							"markdownDescription": "路径列自动识别层级分隔符的候选，按在该列取值中出现的次数判定，同票取靠前者。"
+						},
+						"refMinCoverage": {
+							"type": "number",
+							"minimum": 0,
+							"maximum": 1,
+							"default": 0.1,
+							"markdownDescription": "自动识别 parent 指向列时，非 id 列的最低覆盖率阈值；覆盖率低于此值不采用该识别结果。"
+						},
+						"levelStep": {
+							"type": "number",
+							"default": 1,
+							"markdownDescription": "level 列相邻层级默认步长。"
+						}
+					},
+					"additionalProperties": false,
+					"markdownDescription": "自动检测用到的提示/阈值配置。"
 				}
 			}
 		}
