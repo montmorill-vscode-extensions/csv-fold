@@ -42,7 +42,7 @@ const provider = {
 
 function activate(context) {
 	context.subscriptions.push(
-		vscode.languages.registerFoldingRangeProvider({ pattern: '**/*.csv' }, provider),
+		vscode.languages.registerFoldingRangeProvider({ language: 'csv' }, provider),
 		vscode.workspace.onDidCloseTextDocument((document) => {
 			cache.delete(document.uri.toString());
 		}),

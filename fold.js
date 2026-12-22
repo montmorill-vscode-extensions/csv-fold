@@ -609,24 +609,41 @@ function computeTreeFolds(rows, levelIndex, keyFns, options) {
 	}
 
 	// 后序收集子树占用的记录下标，连续的下标段折成一组。
-	const collect = (node) => {
-		let indices = [node.index];
-		for (const child of node.children) {
-			indices = mergeSorted(indices, collect(child));
-		}
-		let start = 0;
-		for (let i = 1; i <= indices.length; i++) {
-			if (i === indices.length || indices[i] !== indices[i - 1] + 1) {
-				addFold(nodes[indices[start]].line, nodes[indices[i - 1]].endLine);
-				start = i;
+	// 用显式栈代替递归，避免层级很深时栈溢出。
+	const collectRoot = (root) => {
+		const stack = [root];
+		const order = [];
+		while (stack.length > 0) {
+			const node = stack.pop();
+			order.push(node);
+			for (const child of node.children) {
+				stack.push(child);
 			}
 		}
-		return indices;
+		for (let i = order.length - 1; i >= 0; i--) {
+			const node = order[i];
+			let indices = [node.index];
+			for (const child of node.children) {
+				if (child.subtreeIndices) {
+					indices = mergeSorted(indices, child.subtreeIndices);
+					child.subtreeIndices = null;
+				}
+			}
+			let start = 0;
+			for (let k = 1; k <= indices.length; k++) {
+				if (k === indices.length || indices[k] !== indices[k - 1] + 1) {
+					addFold(nodes[indices[start]].line, nodes[indices[k - 1]].endLine);
+					start = k;
+				}
+			}
+			node.subtreeIndices = indices;
+		}
+		root.subtreeIndices = null;
 	};
 
 	for (const node of nodes) {
 		if (!node.parentNode) {
-			collect(node);
+			collectRoot(node);
 		}
 	}
 
@@ -867,8 +884,8 @@ function applyParentRule(header, rows, rule) {
 	}
 
 	let idName = idSpec;
-	if (Array.isArray(idName) && idName.length === 1) {
-		idName = String(idName[0]);
+	if (Array.isArray(idName)) {
+		idName = parseNameList(idName).join(',');
 	}
 	if (typeof idName !== 'string' || typeof parentSpec === 'object') {
 		return null;
@@ -996,7 +1013,10 @@ function expandAutoRule(rule) {
 	const parent = autoCandidateSpec(source.parent, 'parent');
 	const id = autoCandidateSpec(source.id, 'id');
 	const path = autoCandidateSpec(source.path, 'path');
-	const ref = source.ref !== undefined && source.ref !== null ? source.ref : 'auto';
+	const ref =
+		source.ref !== undefined && source.ref !== null && String(source.ref).trim() !== ''
+			? source.ref
+			: 'auto';
 
 	const rules = [];
 	if (level !== '' && parent !== '') {
