@@ -12,46 +12,47 @@
 // 配置与默认值
 // ---------------------------------------------------------------------------
 
-const DEFAULT_RULES = [
-	{ type: 'parent', name: 'id', parent: 'parent', level: 'level', ref: 'auto' },
-	{ type: 'level', name: 'level', id: 'id' },
-	{ type: 'level', name: 'level' },
-	{ type: 'group', by: ['parent'] },
-	{ type: 'path', name: ['path', '路径', '部门路径'], sep: 'auto' },
-];
+// 内置默认规则就是不带覆盖项的 auto 规则展开结果。
+const DEFAULT_RULES = expandAutoRule({ type: 'auto' });
 
-const DEFAULT_HINTS = {
-	// 自动识别 parent 指向列时，优先当作“显示名”的列名。
-	names: ['name'],
-	// 路径分隔符自动识别的候选，按出现次数判定，同票取靠前者。
-	pathSeparators: ['/', '\\', '>'],
-	// 自动识别 parent 指向列时，非 id 列的最低覆盖率。
-	refMinCoverage: 0.1,
-	// level 相邻层级的步长。
-	levelStep: 1,
-};
+// 规则级默认参数。
+const DEFAULT_REF_NAMES = ['name'];
+const DEFAULT_REF_MIN_COVERAGE = 0.1;
+const DEFAULT_LEVEL_STEP = 1;
+const DEFAULT_PATH_SEPARATORS = ['/', '\\', '>'];
+const DEFAULT_DELIMITER = ',';
+const DEFAULT_QUOTE = '"';
 
 const DEFAULT_CONFIG = {
 	section: 'csvTree',
-	rules: DEFAULT_RULES,
-	hints: DEFAULT_HINTS,
+	parser: { delimiter: DEFAULT_DELIMITER, quote: DEFAULT_QUOTE },
 };
 
-function resolveHints(hints) {
-	const source = hints && typeof hints === 'object' ? hints : {};
-	const listOr = (value, fallback) => {
-		const list = typeof value === 'string' || Array.isArray(value) ? parseNameList(value) : null;
-		return list && list.length > 0 ? list : fallback;
-	};
-	const numberOr = (value, fallback) => {
-		const number = typeof value === 'string' && value.trim() === '' ? NaN : Number(value);
-		return Number.isFinite(number) ? number : fallback;
-	};
+function parseSeparators(value, fallback = DEFAULT_PATH_SEPARATORS) {
+	if (Array.isArray(value)) {
+		const list = value.map((item) => String(item)).filter((item) => item !== '');
+		return list.length > 0 ? list : fallback;
+	}
+	if (typeof value === 'string' && value !== '') {
+		return [value];
+	}
+	return fallback;
+}
+
+function numberOption(value, fallback) {
+	const number = typeof value === 'string' && value.trim() === '' ? NaN : Number(value);
+	return Number.isFinite(number) ? number : fallback;
+}
+
+function charOption(value, fallback) {
+	return typeof value === 'string' && value.length > 0 ? value[0] : fallback;
+}
+
+function resolveParser(parser) {
+	const source = parser && typeof parser === 'object' ? parser : {};
 	return {
-		names: listOr(source.names, DEFAULT_HINTS.names),
-		pathSeparators: listOr(source.pathSeparators, DEFAULT_HINTS.pathSeparators),
-		refMinCoverage: numberOr(source.refMinCoverage, DEFAULT_HINTS.refMinCoverage),
-		levelStep: numberOr(source.levelStep, DEFAULT_HINTS.levelStep),
+		delimiter: charOption(source.delimiter, DEFAULT_DELIMITER),
+		quote: charOption(source.quote, DEFAULT_QUOTE),
 	};
 }
 
@@ -60,14 +61,16 @@ function resolveHints(hints) {
 // ---------------------------------------------------------------------------
 
 /**
- * 把物理行解析成 CSV 记录，支持双引号包裹与 "" 转义。
+ * 把物理行解析成 CSV 记录，支持 quote 字符包裹与双写转义（如 ""）。
  * 引号内的换行属于同一个字段，记录可能横跨多个物理行。
  * 不在引号内的空行跳过。
  *
  * @param {string[]} lines
+ * @param {{delimiter?: string, quote?: string}} [parser]
  * @returns {{startLine: number, endLine: number, fields: string[]}[]}
  */
-function parseCsvRecords(lines) {
+function parseCsvRecords(lines, parser = {}) {
+	const { delimiter, quote } = resolveParser(parser);
 	const records = [];
 	let fields = [];
 	let field = '';
@@ -94,9 +97,9 @@ function parseCsvRecords(lines) {
 		for (let j = 0; j < line.length; j++) {
 			const ch = line[j];
 			if (inQuotes) {
-				if (ch === '"') {
-					if (line[j + 1] === '"') {
-						field += '"';
+				if (ch === quote) {
+					if (line[j + 1] === quote) {
+						field += quote;
 						j += 1;
 					} else {
 						inQuotes = false;
@@ -104,9 +107,9 @@ function parseCsvRecords(lines) {
 				} else {
 					field += ch;
 				}
-			} else if (ch === '"' && field === '') {
+			} else if (ch === quote && field === '') {
 				inQuotes = true;
-			} else if (ch === ',') {
+			} else if (ch === delimiter) {
 				fields.push(field);
 				field = '';
 			} else {
@@ -187,8 +190,12 @@ function resolveColumn(header, spec, fallback = []) {
 }
 
 /** 取一行某一列去除首尾空白后的值；列下标无效时返回空字符串。 */
-function cellValue(row, index) {
-	return index >= 0 ? (row.fields[index] || '').trim() : '';
+function cellValue(row, index, ignoreCase = false) {
+	if (index < 0) {
+		return '';
+	}
+	const value = (row.fields[index] || '').trim();
+	return ignoreCase ? value.toLowerCase() : value;
 }
 
 function levelOf(row, levelIndex) {
@@ -272,10 +279,11 @@ function parseCompositeKey(header, idSpec, parentSpec) {
  * 所有列都为空时返回空字符串（表示无键），否则返回元组 JSON，避免分隔符冲突。
  * @param {number[]} idCols
  * @param {number[]} parentCols
+ * @param {boolean} [ignoreCase]
  */
-function makeKeyFns(idCols, parentCols) {
+function makeKeyFns(idCols, parentCols, ignoreCase = false) {
 	const tupleKey = (row, cols) => {
-		const values = cols.map((index) => cellValue(row, index));
+		const values = cols.map((index) => cellValue(row, index, ignoreCase));
 		return values.every((value) => value === '') ? '' : JSON.stringify(values);
 	};
 	return {
@@ -287,18 +295,24 @@ function makeKeyFns(idCols, parentCols) {
 /**
  * 判断 parent 列的值指向哪一列。
  * 统计每个候选列（排除 parent、level 列）的取值覆盖了多少个不同的 parent 值，
- * 覆盖率最高者胜出；同分时优先 id 列，其次 hints.names 里的名字列，再次表头靠前的列。
- * 低于 refMinCoverage 且不是 id 列时视为巧合，不采用。
+ * 覆盖率最高者胜出；同分时优先 id 列，其次 names 里的名字列，再次表头靠前的列。
+ * 低于 minCoverage 且不是 id 列时视为巧合，不采用。
  *
  * @param {string[]} header
  * @param {{line: number, fields: string[]}[]} rows
  * @param {number} parentIndex
  * @param {number} levelIndex
  * @param {number} idIndex
- * @param {{names: string[], refMinCoverage: number}} hints
+ * @param {{names?: string[], minCoverage?: number, exclude?: Set<number>, ignoreCase?: boolean}} [options]
  * @returns {{index: number, count: number, coverage: number}}
  */
-function detectParentRef(header, rows, parentIndex, levelIndex, idIndex, hints) {
+function detectParentRef(header, rows, parentIndex, levelIndex, idIndex, options = {}) {
+	const {
+		names = DEFAULT_REF_NAMES,
+		minCoverage = DEFAULT_REF_MIN_COVERAGE,
+		exclude = new Set(),
+		ignoreCase = false,
+	} = options;
 	const none = { index: -1, count: 0, coverage: 0 };
 	if (parentIndex < 0) {
 		return none;
@@ -306,7 +320,7 @@ function detectParentRef(header, rows, parentIndex, levelIndex, idIndex, hints) 
 
 	const parents = new Set();
 	for (const row of rows) {
-		const value = cellValue(row, parentIndex);
+		const value = cellValue(row, parentIndex, ignoreCase);
 		if (value !== '') {
 			parents.add(value);
 		}
@@ -317,18 +331,18 @@ function detectParentRef(header, rows, parentIndex, levelIndex, idIndex, hints) 
 
 	const rankOf = (column) => {
 		if (column === idIndex) return 0;
-		if (hints.names.includes(header[column])) return 1;
+		if (names.includes(header[column])) return 1;
 		return 2;
 	};
 
 	let best = none;
 	for (let column = 0; column < header.length; column++) {
-		if (column === parentIndex || column === levelIndex) {
+		if (column === parentIndex || column === levelIndex || exclude.has(column)) {
 			continue;
 		}
 		const values = new Set();
 		for (const row of rows) {
-			const value = cellValue(row, column);
+			const value = cellValue(row, column, ignoreCase);
 			if (value !== '') {
 				values.add(value);
 			}
@@ -357,7 +371,7 @@ function detectParentRef(header, rows, parentIndex, levelIndex, idIndex, hints) 
 		}
 	}
 
-	if (best.index >= 0 && best.coverage < hints.refMinCoverage && best.index !== idIndex) {
+	if (best.index >= 0 && best.coverage < minCoverage && best.index !== idIndex) {
 		return { index: -1, count: 0, coverage: best.coverage };
 	}
 	return best;
@@ -429,14 +443,15 @@ function forEachRun(items, keyOf, callback) {
  * @param {number} levelIndex
  * @param {number} parentIndex
  * @param {number} idIndex
+ * @param {boolean} [ignoreCase]
  */
-function computeLevelFolds(rows, levelIndex, parentIndex, idIndex) {
+function computeLevelFolds(rows, levelIndex, parentIndex, idIndex, ignoreCase = false) {
 	const folds = [];
 	const seen = new Set();
 	const addFold = (startLine, endLine) => addFoldRange(folds, seen, startLine, endLine, true);
 
-	const idOf = (row) => cellValue(row, idIndex);
-	const parentOf = (row) => cellValue(row, parentIndex);
+	const idOf = (row) => cellValue(row, idIndex, ignoreCase);
+	const parentOf = (row) => cellValue(row, parentIndex, ignoreCase);
 	const attachesTo = (row, ancestor) => {
 		if (!ancestor.id) {
 			return true;
@@ -494,9 +509,9 @@ function computeLevelFolds(rows, levelIndex, parentIndex, idIndex) {
  * @param {{line: number, endLine: number, fields: string[]}[]} rows
  * @param {number} levelIndex
  * @param {{id: (row: any) => string, parent: (row: any) => string}} keyFns
- * @param {{levelStep: number}} hints
+ * @param {{levelStep: number}} options
  */
-function computeTreeFolds(rows, levelIndex, keyFns, hints) {
+function computeTreeFolds(rows, levelIndex, keyFns, options) {
 	const folds = [];
 	const seen = new Set();
 	// 子树折叠之间只可能是包含或不相交，这里只需去重；
@@ -557,7 +572,7 @@ function computeTreeFolds(rows, levelIndex, keyFns, hints) {
 				// 没有 level 列时：同名/同键候选取行号最近的。
 				parentNode = pickNearest(candidates, node.line, (candidate) => candidate !== node);
 			} else {
-				const expectParentLevel = node.level - hints.levelStep;
+				const expectParentLevel = node.level - options.levelStep;
 				parentNode = pickNearest(
 					candidates,
 					node.line,
@@ -683,10 +698,11 @@ function detectPathSeparator(values, separators) {
  *
  * @param {{line: number, endLine: number, fields: string[]}[]} rows
  * @param {number} pathIndex
- * @param {{separator?: string, multiSeparator?: string, separators: string[]}} options
+ * @param {{separator?: string, multiSeparator?: string, separators: string[], ignoreCase?: boolean}} options
  */
 function computePathFolds(rows, pathIndex, options) {
-	const values = rows.map((row) => cellValue(row, pathIndex));
+	const ignoreCase = options.ignoreCase === true;
+	const values = rows.map((row) => cellValue(row, pathIndex, ignoreCase));
 	const separator =
 		options.separator === undefined || options.separator === null || options.separator === 'auto'
 			? detectPathSeparator(values, options.separators)
@@ -756,10 +772,11 @@ function computePathFolds(rows, pathIndex, options) {
  * 连续同值/同元组分组折叠：相邻行在指定列上取值完全相同则折成一组。
  * @param {{line: number, endLine: number, fields: string[]}[]} rows
  * @param {number[]} columnIndices
+ * @param {boolean} [ignoreCase]
  */
-function computeGroupFolds(rows, columnIndices) {
+function computeGroupFolds(rows, columnIndices, ignoreCase = false) {
 	const folds = [];
-	const keyOf = (row) => JSON.stringify(columnIndices.map((index) => cellValue(row, index)));
+	const keyOf = (row) => JSON.stringify(columnIndices.map((index) => cellValue(row, index, ignoreCase)));
 	forEachRun(rows, keyOf, (start, end) => {
 		const startLine = rows[start].line;
 		const endLine = rows[end].endLine;
@@ -795,7 +812,7 @@ function ruleTypeOf(rule) {
 	return '';
 }
 
-function applyPathRule(header, rows, rule, hints) {
+function applyPathRule(header, rows, rule) {
 	const pathIndex = resolveColumn(header, ruleNameOf(rule));
 	if (pathIndex < 0) {
 		return null;
@@ -803,11 +820,28 @@ function applyPathRule(header, rows, rule, hints) {
 	return computePathFolds(rows, pathIndex, {
 		separator: rule.sep,
 		multiSeparator: rule.multiSep,
-		separators: hints.pathSeparators,
+		separators: parseSeparators(rule.separators),
+		ignoreCase: rule.ignoreCase === true,
 	});
 }
 
-function applyParentRule(header, rows, rule, hints) {
+function resolveExcludedColumns(header, spec) {
+	const indices = new Set();
+	for (const name of parseNameList(spec)) {
+		const index = findColumn(header, [name]);
+		if (index >= 0) {
+			indices.add(index);
+		}
+	}
+	return indices;
+}
+
+function refNamesOption(value) {
+	const list = parseNameList(value, DEFAULT_REF_NAMES);
+	return (list.length > 0 ? list : DEFAULT_REF_NAMES).map((name) => name.toLowerCase());
+}
+
+function applyParentRule(header, rows, rule) {
 	const parentSpec = rule.parent;
 	const nameSpec = ruleNameOf(rule);
 	if (!isConfigured(parentSpec)) {
@@ -820,13 +854,15 @@ function applyParentRule(header, rows, rule, hints) {
 		return null;
 	}
 
+	const ignoreCase = rule.ignoreCase === true;
+	const treeOptions = { levelStep: numberOption(rule.levelStep, DEFAULT_LEVEL_STEP) };
 	const composite = parseCompositeKey(header, idSpec, parentSpec);
 	if (composite) {
 		return computeTreeFolds(
 			rows,
 			levelIndex,
-			makeKeyFns(composite.idCols, composite.parentCols),
-			hints,
+			makeKeyFns(composite.idCols, composite.parentCols, ignoreCase),
+			treeOptions,
 		);
 	}
 
@@ -855,13 +891,23 @@ function applyParentRule(header, rows, rule, hints) {
 	const idIndex = resolveColumn(header, idName, ['id']);
 	if (refIsAuto) {
 		// id 列可以不存在：detectParentRef 排除 parent/level 后自行寻找目标列。
-		const detected = detectParentRef(header, rows, parentIndex, levelIndex, idIndex, hints).index;
+		const detected = detectParentRef(header, rows, parentIndex, levelIndex, idIndex, {
+			names: refNamesOption(rule.refNames),
+			minCoverage: numberOption(rule.refMinCoverage, DEFAULT_REF_MIN_COVERAGE),
+			exclude: resolveExcludedColumns(header, rule.refExclude),
+			ignoreCase,
+		}).index;
 		if (detected >= 0) {
-			return computeTreeFolds(rows, levelIndex, makeKeyFns([detected], [parentIndex]), hints);
+			return computeTreeFolds(
+				rows,
+				levelIndex,
+				makeKeyFns([detected], [parentIndex], ignoreCase),
+				treeOptions,
+			);
 		}
 		return levelIndex >= 0
-			? computeLevelFolds(rows, levelIndex, parentIndex, idIndex)
-			: computeGroupFolds(rows, [parentIndex]);
+			? computeLevelFolds(rows, levelIndex, parentIndex, idIndex, ignoreCase)
+			: computeGroupFolds(rows, [parentIndex], ignoreCase);
 	}
 	if (refSpec === '') {
 		if (idIndex < 0) {
@@ -869,7 +915,12 @@ function applyParentRule(header, rows, rule, hints) {
 		}
 		refIndex = idIndex;
 	}
-	return computeTreeFolds(rows, levelIndex, makeKeyFns([refIndex], [parentIndex]), hints);
+	return computeTreeFolds(
+		rows,
+		levelIndex,
+		makeKeyFns([refIndex], [parentIndex], ignoreCase),
+		treeOptions,
+	);
 }
 
 function applyLevelRule(header, rows, rule) {
@@ -877,30 +928,109 @@ function applyLevelRule(header, rows, rule) {
 	if (levelIndex < 0) {
 		return null;
 	}
+	const ignoreCase = rule.ignoreCase === true;
 	const parentConfigured = isConfigured(rule.parent);
 	const idConfigured = isConfigured(rule.id);
 	if (!parentConfigured && !idConfigured) {
-		return computeLevelFolds(rows, levelIndex, -1, -1);
+		return computeLevelFolds(rows, levelIndex, -1, -1, ignoreCase);
 	}
 	const parentIndex = parentConfigured ? resolveColumn(header, rule.parent, ['parent']) : -1;
 	const idIndex = idConfigured ? resolveColumn(header, rule.id, ['id']) : findColumn(header, ['id']);
 	if ((parentConfigured && parentIndex < 0) || (idConfigured && idIndex < 0)) {
 		return null;
 	}
-	return computeLevelFolds(rows, levelIndex, parentIndex, idIndex);
+	return computeLevelFolds(rows, levelIndex, parentIndex, idIndex, ignoreCase);
 }
 
 function applyGroupRule(header, rows, rule) {
 	const rawColumns = rule.by !== undefined ? rule.by : rule.columns !== undefined ? rule.columns : ruleNameOf(rule);
-	const names = parseNameList(rawColumns);
-	if (names.length === 0) {
-		return null;
+	// 字符串按候选列名解析（取第一个存在的列）；数组表示多列共同作为分组键。
+	let columnIndices;
+	if (Array.isArray(rawColumns)) {
+		if (rawColumns.length === 0) {
+			return null;
+		}
+		columnIndices = rawColumns.map((name) => resolveColumn(header, name));
+		if (columnIndices.some((index) => index < 0)) {
+			return null;
+		}
+	} else {
+		const index = resolveColumn(header, rawColumns);
+		if (index < 0) {
+			return null;
+		}
+		columnIndices = [index];
 	}
-	const columnIndices = names.map((name) => findColumn(header, [name]));
-	if (columnIndices.some((index) => index < 0)) {
-		return null;
+	return computeGroupFolds(rows, columnIndices, rule.ignoreCase === true);
+}
+
+/** auto 规则里的列名覆盖值；未提供用默认值，空字符串表示停用该角色。 */
+function autoCandidateSpec(value, fallback) {
+	const configured = value !== undefined ? value : fallback;
+	if (!isConfigured(configured)) {
+		return '';
 	}
-	return computeGroupFolds(rows, columnIndices);
+	if (Array.isArray(configured)) {
+		return parseNameList(configured).join(',');
+	}
+	return String(configured);
+}
+
+function copyRuleOptions(source, target, keys) {
+	for (const key of keys) {
+		if (source[key] !== undefined) {
+			target[key] = source[key];
+		}
+	}
+}
+
+/**
+ * 把带列名覆盖的 auto 规则展开成默认规则链。
+ * 可覆盖 level / parent / id / path / ref；level、parent、path、id 设为空字符串表示停用对应角色。
+ * 也可带 refNames / refMinCoverage / refExclude / levelStep / separators / multiSep / ignoreCase 等规则参数。
+ * 例如 level 停用后不再尝试父子建树和 level 折叠，只保留按 parent 分组和路径折叠。
+ */
+function expandAutoRule(rule) {
+	const source = rule && typeof rule === 'object' ? rule : {};
+	const level = autoCandidateSpec(source.level, 'level');
+	const parent = autoCandidateSpec(source.parent, 'parent');
+	const id = autoCandidateSpec(source.id, 'id');
+	const path = autoCandidateSpec(source.path, 'path');
+	const ref = source.ref !== undefined && source.ref !== null ? source.ref : 'auto';
+
+	const rules = [];
+	if (level !== '' && parent !== '') {
+		const parentRule = { type: 'parent', id, parent, level, ref };
+		copyRuleOptions(source, parentRule, [
+			'refNames',
+			'refMinCoverage',
+			'refExclude',
+			'levelStep',
+			'ignoreCase',
+		]);
+		rules.push(parentRule);
+	}
+	if (level !== '') {
+		if (id !== '') {
+			const idLevelRule = { type: 'level', name: level, id };
+			copyRuleOptions(source, idLevelRule, ['ignoreCase']);
+			rules.push(idLevelRule);
+		}
+		const levelRule = { type: 'level', name: level };
+		copyRuleOptions(source, levelRule, ['ignoreCase']);
+		rules.push(levelRule);
+	}
+	if (parent !== '') {
+		const groupRule = { type: 'group', by: parent };
+		copyRuleOptions(source, groupRule, ['ignoreCase']);
+		rules.push(groupRule);
+	}
+	if (path !== '') {
+		const pathRule = { type: 'path', name: path, sep: 'auto' };
+		copyRuleOptions(source, pathRule, ['separators', 'multiSep', 'ignoreCase']);
+		rules.push(pathRule);
+	}
+	return rules;
 }
 
 /**
@@ -908,23 +1038,23 @@ function applyGroupRule(header, rows, rule) {
  * @param {string[]} header
  * @param {{line: number, endLine: number, fields: string[]}[]} rows
  * @param {any} rule
- * @param {ReturnType<typeof resolveHints>} hints
  */
-function applyRule(header, rows, rule, hints) {
+function applyRule(header, rows, rule) {
 	if (!rule || typeof rule !== 'object') {
 		return null;
 	}
 	switch (ruleTypeOf(rule)) {
 		case 'path':
-			return applyPathRule(header, rows, rule, hints);
+			return applyPathRule(header, rows, rule);
 		case 'parent':
-			return applyParentRule(header, rows, rule, hints);
+			return applyParentRule(header, rows, rule);
 		case 'level':
 			return applyLevelRule(header, rows, rule);
 		case 'group':
 			return applyGroupRule(header, rows, rule);
 		case 'auto': {
-			const folds = evaluateRules(header, rows, DEFAULT_RULES, hints);
+			const rules = expandAutoRule(rule);
+			const folds = evaluateRules(header, rows, rules);
 			return folds === null ? [] : folds;
 		}
 		default:
@@ -935,9 +1065,9 @@ function applyRule(header, rows, rule, hints) {
 /**
  * 按顺序尝试规则列表，返回第一条适用规则的结果；全部不适用时返回 null。
  */
-function evaluateRules(header, rows, rules, hints) {
+function evaluateRules(header, rows, rules) {
 	for (const rule of rules) {
-		const candidate = applyRule(header, rows, rule, hints);
+		const candidate = applyRule(header, rows, rule);
 		if (candidate !== null) {
 			return candidate;
 		}
@@ -954,13 +1084,13 @@ function evaluateRules(header, rows, rules, hints) {
  *
  * @param {string[]} lines 文档的每一行
  * @param {any[]} [rules] 层级检测规则（csvTree.rules）；为空时使用内置默认规则
- * @param {any} [hints] 自动检测提示与阈值（csvTree.hints）
+ * @param {{parser?: {delimiter?: string, quote?: string}}} [options] CSV 解析选项（csvTree.parser）
  * @returns {{startLine: number, endLine: number}[]}
  */
-function computeFolds(lines, rules, hints) {
+function computeFolds(lines, rules, options = {}) {
 	let header = null;
 	const rows = [];
-	for (const record of parseCsvRecords(lines)) {
+	for (const record of parseCsvRecords(lines, options && options.parser)) {
 		if (header === null) {
 			header = record.fields.map((field) => field.trim().toLowerCase());
 			continue;
@@ -971,11 +1101,10 @@ function computeFolds(lines, rules, hints) {
 		return [];
 	}
 
-	const effectiveHints = resolveHints(hints);
 	const configured = Array.isArray(rules) ? rules : [];
-	let folds = configured.length > 0 ? evaluateRules(header, rows, configured, effectiveHints) : null;
+	let folds = configured.length > 0 ? evaluateRules(header, rows, configured) : null;
 	if (folds === null) {
-		folds = evaluateRules(header, rows, DEFAULT_RULES, effectiveHints);
+		folds = evaluateRules(header, rows, DEFAULT_RULES);
 	}
 	if (folds === null) {
 		folds = [];

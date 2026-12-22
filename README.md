@@ -10,8 +10,9 @@
    再取行号最近的那一个。子树行号连续时折成一段，不连续时按连续段分别折叠。
 2. 只有 `level` 列：按 level 的嵌套关系折叠。
 3. 没有 `level` 但有 `parent` 列：把相邻且 `parent` 相同的行折成一组。
-4. 只有路径列（默认候选名 `path`、`路径`、`部门路径`，取值形如 `学院/专业/班级`）：
+4. 只有路径列（默认列名为 `path`，取值形如 `学院/专业/班级`）：
    按路径前缀分级折叠，分隔符在 `/`、`\`、`>` 中自动识别，每一级前缀各折叠自己名下连续的行。
+   路径列名不同时可用 `auto` 规则覆盖 `path`。
 5. 以上都没有时不做任何折叠。
 
 连续若干行的 `parent` 相同、但文件里没有这一父行（父级在上层文件或未收录）时，这些行也会折成一组。
@@ -37,12 +38,12 @@
 
 | 规则 | 说明 |
 |---|---|
-| `{ "type": "path", "name": "fullname", "sep": "/" }` | 路径列折叠。`name` 可写一个列名、逗号分隔的候选列名或数组；`sep` 省略或写 `"auto"` 时自动识别 `/`、`\`、`>`；可加 `"multiSep": "，"` 把一个单元格拆成多条路径 |
-| `{ "type": "parent", "name": "id", "parent": "pid" }` | 父子指针折叠。`name` 是节点标识列，`parent` 是父级指针列（都可写候选名）。可加 `"level": "level"` 用于消歧；`"ref"` 指定 parent 指向的列（默认指向 `name` 列），写 `"auto"` 时按覆盖率自动识别，识别失败退回 level 折叠（有 level）或相邻 parent 分组（无 level） |
+| `{ "type": "path", "name": "fullname", "sep": "/" }` | 路径列折叠。`name` 可写一个列名、逗号分隔的候选列名或数组；`sep` 省略或写 `"auto"` 时在 `separators`（默认 `/`、`\`、`>`）中按出现次数自动识别；可加 `"multiSep": "，"` 把一个单元格拆成多条路径；`"ignoreCase": true` 忽略大小写 |
+| `{ "type": "parent", "name": "id", "parent": "pid" }` | 父子指针折叠。`name` 是节点标识列，`parent` 是父级指针列（都可写候选名）。可加 `"level": "level"` 用于消歧；`"ref"` 指定 parent 指向的列（默认指向 `name` 列），写 `"auto"` 时按覆盖率自动识别，识别失败退回 level 折叠（有 level）或相邻 parent 分组（无 level）。可选参数见下 |
 | `{ "type": "parent", "id": ["学院","id"], "parent": ["学院","pid"] }` | 复合主键父子折叠，写法见下一节 |
-| `{ "type": "level", "name": "level" }` | 只按 level 列嵌套折叠。可加 `"parent": "parent"`、`"id": "id"` 启用归属校验 |
-| `{ "type": "group", "by": ["部门","专业"] }` | 相邻行在指定列上取值相同就折成一组 |
-| `{ "type": "auto" }` | 执行内置默认规则 |
+| `{ "type": "level", "name": "level" }` | 只按 level 列嵌套折叠。可加 `"parent": "parent"`、`"id": "id"` 启用归属校验；`"ignoreCase": true` 忽略大小写 |
+| `{ "type": "group", "by": ["部门","专业"] }` | 相邻行在指定列上取值相同就折成一组。`by` 为数组时按多列共同分组；为字符串时按候选列名取第一个存在的列；`"ignoreCase": true` 忽略大小写 |
+| `{ "type": "auto" }` | 执行内置默认规则。可带 `level`、`parent`、`id`、`path`、`ref` 覆盖列名（支持逗号分隔的候选名或数组）；把这些列名设为空字符串 `""` 可停用对应角色。下面列出的规则参数也可直接写在 `auto` 上，会传递给展开后的对应规则 |
 
 省略 `"type"` 时会根据字段推断：有 `parent`/`id` 视为 `parent`，有 `by`/`columns` 视为 `group`，其余视为 `path`。
 
@@ -50,22 +51,38 @@
 
 ```json
 [
-	{ "type": "parent", "name": "id", "parent": "parent", "level": "level", "ref": "auto" },
+	{ "type": "parent", "id": "id", "parent": "parent", "level": "level", "ref": "auto" },
 	{ "type": "level", "name": "level", "id": "id" },
 	{ "type": "level", "name": "level" },
-	{ "type": "group", "by": ["parent"] },
-	{ "type": "path", "name": ["path", "路径", "部门路径"], "sep": "auto" }
+	{ "type": "group", "by": "parent" },
+	{ "type": "path", "name": "path", "sep": "auto" }
 ]
 ```
 
+如果列名不同但仍想沿用“自动选择策略”的行为，可以在 `auto` 规则里直接覆盖列名：
+
+```json
+"csvTree.rules": [
+	{
+		"type": "auto",
+		"level": "层级",
+		"parent": "父级,pid",
+		"id": "标识,code",
+		"path": "部门路径"
+	}
+]
+```
+
+`auto` 会按覆盖后的列名展开上面的默认规则链；例如把 `"level": ""` 设为空字符串后，不再尝试父子建树和 level 折叠，只保留按 `parent` 分组和路径折叠。复合主键仍需使用显式的 `parent` 规则。
+
 ## parent 指向列的自动识别
 
-`ref: "auto"` 不写死 `parent` 引用的是 `id` 还是 `name`。扩展统计每个候选列（排除 `parent`、`level` 列）
+`ref: "auto"` 不写死 `parent` 引用的是 `id` 还是 `name`。扩展统计每个候选列（排除 `parent`、`level` 列和 `refExclude`）
 的取值覆盖了多少个不同的 `parent` 值，覆盖率最高者胜出；同分时优先 `id` 列，
-其次 `name` 这类提示列，再次表头靠前的列。非 `id` 列覆盖率低于 10% 时认为只是巧合，
+其次 `refNames` 里的名字列，再次表头靠前的列。非 `id` 列覆盖率低于 `refMinCoverage` 时认为只是巧合，
 不使用该识别结果。
 
-自动识别不对时把 `ref` 写成具体列名即可。
+自动识别不对时把 `ref` 写成具体列名，或用 `refExclude` 排除干扰列。
 
 ## 复合主键（多列共同标识一行）
 
@@ -102,21 +119,56 @@
 - 键按列值元组比较（内部用 `JSON.stringify`，不拼接分隔符，值里含 `|`、`，`、引号都不会冲突）。
 - `id` 数组和 `parent` 数组长度必须一致；`parent` 对象的键数必须等于 `id` 数组长度。
 
-## 提示/阈值：`csvTree.hints`
+## 规则级参数
+
+所有自动检测参数都写在具体规则上，不再有全局 hints：
+
+| 参数 | 适用规则 | 默认值 | 说明 |
+|---|---|---|---|
+| `ignoreCase` | 全部 | `false` | 列值比较是否忽略大小写 |
+| `separators` | `path`（以及 `auto`） | `["/", "\\", ">"]` | `sep: "auto"` 时自动识别分隔符的候选列表 |
+| `refNames` | `parent`（以及 `auto`） | `["name"]` | `ref: "auto"` 时同覆盖率下优先当作显示名的列（`id` 列仍优先于它） |
+| `refMinCoverage` | `parent`（以及 `auto`） | `0.1` | `ref: "auto"` 时非 id 列的最低覆盖率 |
+| `refExclude` | `parent`（以及 `auto`） | `[]` | `ref: "auto"` 时额外排除的列名，可写逗号分隔字符串或数组 |
+| `levelStep` | `parent`（以及 `auto`） | `1` | level 相邻层级的步长 |
+
+示例：
 
 ```json
-"csvTree.hints": {
-	"names": ["name"],
-	"pathSeparators": ["/", "\\", ">"],
-	"refMinCoverage": 0.1,
-	"levelStep": 1
+"csvTree.rules": [
+	{
+		"type": "parent",
+		"name": "id",
+		"parent": "pid",
+		"level": "level",
+		"ref": "auto",
+		"refNames": ["名称"],
+		"refMinCoverage": 0.2,
+		"refExclude": ["备注"],
+		"levelStep": 10,
+		"ignoreCase": true
+	},
+	{
+		"type": "path",
+		"name": "路径",
+		"sep": "auto",
+		"separators": ["/", ">"],
+		"ignoreCase": true
+	}
+]
+```
+
+## CSV 解析：`csvTree.parser`
+
+```json
+"csvTree.parser": {
+	"delimiter": ",",
+	"quote": "\""
 }
 ```
 
-- `names`：自动识别 parent 指向列时，同覆盖率下优先当作“显示名”的列（`id` 列仍优先于它）
-- `pathSeparators`：路径分隔符自动识别的候选，按出现次数判定，同票取靠前者
-- `refMinCoverage`：自动识别 parent 指向列时，非 id 列的最低覆盖率（默认 0.1）
-- `levelStep`：level 相邻层级的步长（默认 1）
+- `delimiter`：字段分隔符（取第一个字符），默认 `,`
+- `quote`：引号字符（取第一个字符），默认 `"`；字段内的引号用双写转义
 
 ## 折叠策略
 
@@ -155,8 +207,10 @@ const lines = require('fs').readFileSync('data.csv', 'utf8').split(/\r?\n/);
 console.log(require('./fold.js').computeFolds(lines).length);
 ```
 
-传入自定义规则和提示：
+传入自定义规则和解析选项：
 
 ```js
-require('./fold.js').computeFolds(lines, [{ type: 'path', name: 'fullname', sep: '/' }], {});
+require('./fold.js').computeFolds(lines, [{ type: 'path', name: 'fullname', sep: '/' }], {
+	parser: { delimiter: ',' },
+});
 ```

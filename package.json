@@ -3,7 +3,7 @@
 	"displayName": "CSV Tree",
 	"description": "Fold CSV rows by hierarchical rules: parent pointers, level columns, path columns, or consecutive-value groups.",
 	"publisher": "montmorill",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"engines": {
 		"vscode": "^1.74.0"
 	},
@@ -36,60 +36,30 @@
 					"items": {
 						"type": "object"
 					},
-					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效；为空或全部不适用时使用内置默认规则（有 level+parent 按父子指针建树、否则按 level 折叠、无 level 按相邻 parent 分组、最后按路径列折叠）。规则形态：`{ \"type\": \"path\", \"name\": \"fullname\", \"sep\": \"/\" }`（路径，`sep` 省略或 `\"auto\"` 自动识别，可加 `multiSep`）、`{ \"type\": \"parent\", \"name\": \"id\", \"parent\": \"pid\" }`（父子，可配 `level`/`ref` 或复合键数组/对象）、`{ \"type\": \"level\", \"name\": \"level\" }`（层级）、`{ \"type\": \"group\", \"by\": [\"部门\"] }`（分组）、`{ \"type\": \"auto\" }`（内置默认规则）。"
+					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效；为空或全部不适用时使用内置默认规则。通用可选参数：`ignoreCase`（值比较忽略大小写）。规则形态：`{ \"type\": \"path\", \"name\": \"fullname\", \"sep\": \"/\", \"separators\": [\"/\", \"\\\\\", \">\"], \"multiSep\": \"；\" }`（路径，`sep` 省略或 `\"auto\"` 时在 `separators` 中按出现次数自动识别，默认 `/`、`\\`、`>`）、`{ \"type\": \"parent\", \"name\": \"id\", \"parent\": \"pid\", \"level\": \"level\", \"ref\": \"auto\", \"refNames\": [\"name\"], \"refMinCoverage\": 0.1, \"refExclude\": [\"列名\"], \"levelStep\": 1 }`（父子，`ref` 可指定目标列或 `\"auto\"`；支持 `id`/`parent` 数组或映射对象的复合键）、`{ \"type\": \"level\", \"name\": \"level\", \"parent\": \"parent\", \"id\": \"id\" }`（层级）、`{ \"type\": \"group\", \"by\": [\"部门\"] }`（分组；数组表示多列，字符串表示候选列名）、`{ \"type\": \"auto\", \"level\": \"层级\", \"parent\": \"父级\", \"id\": \"标识\", \"path\": \"路径\", \"ref\": \"auto\", \"refNames\": [\"name\"], \"refMinCoverage\": 0.1, \"refExclude\": [], \"levelStep\": 1, \"separators\": [\"/\", \"\\\\\", \">\"], \"multiSep\": \"\", \"ignoreCase\": false }`（内置默认规则，可覆盖列名与上述规则参数，列名设为空字符串停用对应角色）。"
 				},
-				"csvTree.hints": {
+				"csvTree.parser": {
 					"type": "object",
 					"default": {
-						"names": [
-							"name"
-						],
-						"pathSeparators": [
-							"/",
-							"\\",
-							">"
-						],
-						"refMinCoverage": 0.1,
-						"levelStep": 1
+						"delimiter": ",",
+						"quote": "\""
 					},
 					"properties": {
-						"names": {
-							"type": "array",
-							"items": {
-								"type": "string"
-							},
-							"default": [
-								"name"
-							],
-							"markdownDescription": "自动识别 parent 指向列时，优先当作“显示名”的列名提示（同覆盖率下排在 id 列之后、普通列之前）。"
+						"delimiter": {
+							"type": "string",
+							"minLength": 1,
+							"default": ",",
+							"markdownDescription": "CSV 字段分隔符（取第一个字符），默认 `,`。"
 						},
-						"pathSeparators": {
-							"type": "array",
-							"items": {
-								"type": "string"
-							},
-							"default": [
-								"/",
-								"\\",
-								">"
-							],
-							"markdownDescription": "路径列自动识别层级分隔符的候选，按在该列取值中出现的次数判定，同票取靠前者。"
-						},
-						"refMinCoverage": {
-							"type": "number",
-							"minimum": 0,
-							"maximum": 1,
-							"default": 0.1,
-							"markdownDescription": "自动识别 parent 指向列时，非 id 列的最低覆盖率阈值；覆盖率低于此值不采用该识别结果。"
-						},
-						"levelStep": {
-							"type": "number",
-							"default": 1,
-							"markdownDescription": "level 列相邻层级默认步长。"
+						"quote": {
+							"type": "string",
+							"minLength": 1,
+							"default": "\"",
+							"markdownDescription": "CSV 引号字符（取第一个字符），默认 `\"`；字段内用双写引号转义。"
 						}
 					},
 					"additionalProperties": false,
-					"markdownDescription": "自动检测用到的提示/阈值配置。"
+					"markdownDescription": "CSV 解析选项。"
 				}
 			}
 		}

@@ -8,17 +8,17 @@ const cache = new Map();
 function getConfig(document) {
 	const config = vscode.workspace.getConfiguration(DEFAULT_CONFIG.section, document.uri);
 	const rules = config.get('rules', []);
-	const hints = config.get('hints', {});
+	const parser = config.get('parser', {});
 	return {
 		rules: Array.isArray(rules) ? rules : [],
-		hints: hints && typeof hints === 'object' ? hints : {},
+		parser: parser && typeof parser === 'object' ? parser : {},
 	};
 }
 
 const provider = {
 	provideFoldingRanges(document) {
-		const { rules, hints } = getConfig(document);
-		const signature = JSON.stringify({ rules, hints });
+		const { rules, parser } = getConfig(document);
+		const signature = JSON.stringify({ rules, parser });
 		const key = document.uri.toString();
 		const cached = cache.get(key);
 		if (cached && cached.version === document.version && cached.signature === signature) {
@@ -30,7 +30,7 @@ const provider = {
 			lines.push(document.lineAt(i).text);
 		}
 
-		const folds = computeFolds(lines, rules, hints).map(
+		const folds = computeFolds(lines, rules, { parser }).map(
 			({ startLine, endLine }) =>
 				new vscode.FoldingRange(startLine, endLine, vscode.FoldingRangeKind.Region),
 		);
