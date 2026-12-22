@@ -3,9 +3,9 @@
 	"displayName": "CSV Tree",
 	"description": "Fold CSV rows by hierarchical rules: parent pointers, level columns, path columns, or consecutive-value groups.",
 	"publisher": "montmorill",
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"engines": {
-		"vscode": "^1.74.0"
+		"vscode": "^1.23.0"
 	},
 	"categories": [
 		"Other"
@@ -19,7 +19,7 @@
 		"parent"
 	],
 	"activationEvents": [
-		"onStartupFinished"
+		"onLanguage:csv"
 	],
 	"contributes": {
 		"configurationDefaults": {
