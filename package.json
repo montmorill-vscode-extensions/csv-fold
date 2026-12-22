@@ -1,9 +1,9 @@
 {
 	"name": "csv-tree",
 	"displayName": "CSV Tree",
-	"description": "Fold CSV rows by a level column, by consecutive rows sharing a parent value, or by a slash-separated (path) column. The column that parent refers to is detected automatically.",
+	"description": "Fold CSV rows by hierarchical rules: parent pointers, level columns, path columns, or consecutive-value groups.",
 	"publisher": "montmorill",
-	"version": "0.0.9",
+	"version": "1.0.0",
 	"engines": {
 		"vscode": "^1.74.0"
 	},
@@ -32,104 +32,11 @@
 			"properties": {
 				"csvTree.rules": {
 					"type": "array",
-					"default": [
-						{
-							"type": "parent",
-							"name": "id",
-							"parent": "parent",
-							"level": "level",
-							"ref": "auto"
-						},
-						{
-							"type": "level",
-							"name": "level",
-							"id": "id"
-						},
-						{
-							"type": "level",
-							"name": "level"
-						},
-						{
-							"type": "group",
-							"by": "parent"
-						},
-						{
-							"name": "path, 路径, 部门路径",
-							"sep": "auto"
-						}
-					],
+					"default": [],
 					"items": {
 						"type": "object"
 					},
-					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效。默认规则等价于旧版自动检测（level+parent 建树、level 折叠、相邻 parent 分组、路径折叠）；为空时直接从 `csvTree.fields` 翻译出的规则检测。`csvTree.fields` 是 `rules` 的兼容别名。规则形态：`{ \"name\": \"fullname\", \"sep\": \"/\" }`（路径）、`{ \"name\": \"id\", \"parent\": \"pid\" }`（父子，可配 `level`/`ref` 或复合键数组/对象）、`{ \"type\": \"level\", \"name\": \"level\" }`、`{ \"type\": \"group\", \"by\": [\"部门\"] }`、`{ \"type\": \"auto\" }`。"
-				},
-				"csvTree.fields": {
-					"type": "object",
-					"default": {
-						"level": "level",
-						"parent": "parent",
-						"id": "id",
-						"ref": "",
-						"path": "path,路径,部门路径"
-					},
-					"properties": {
-						"level": {
-							"type": "string",
-							"default": "level",
-							"markdownDescription": "层级列的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。留空表示不使用 level 折叠。"
-						},
-						"parent": {
-							"default": "parent",
-							"anyOf": [
-								{
-									"type": "string",
-									"markdownDescription": "父级列的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白）。"
-								},
-								{
-									"type": "array",
-									"items": {
-										"type": "string"
-									},
-									"markdownDescription": "复合主键的父级列列表，按位置对应 `id` 数组，例如 `id: [\"学院\", \"id\"]` 配 `parent: [\"学院\", \"pid\"]`。"
-								},
-								{
-									"type": "object",
-									"additionalProperties": {
-										"type": "string"
-									},
-									"markdownDescription": "复合主键的显式映射：键是当前行的列，值是 `id` 数组里的父级键列，例如 `{ \"学院\": \"学院\", \"pid\": \"id\" }`。"
-								}
-							]
-						},
-						"id": {
-							"default": "id",
-							"anyOf": [
-								{
-									"type": "string",
-									"markdownDescription": "标识列（如 id、code）的候选字段名，逗号分隔。按顺序匹配表头，使用第一个存在的名字（不区分大小写、忽略首尾空白），用于校验 parent 归属。"
-								},
-								{
-									"type": "array",
-									"items": {
-										"type": "string"
-									},
-									"markdownDescription": "复合主键的列名列表，例如 `[\"学院\", \"id\"]`。与 `parent` 数组按位置对应，或与 `parent` 对象映射配合使用。"
-								}
-							]
-						},
-						"ref": {
-							"type": "string",
-							"default": "",
-							"markdownDescription": "parent 列指向的目标列的候选字段名，逗号分隔。留空（默认）时自动识别：统计每个列覆盖了多少个 parent 取值，覆盖率最高者胜出，同分时优先 `id`，其次 `name`/`title`/`label`。只有在自动识别不对时才需要手动指定。"
-						},
-						"path": {
-							"type": "string",
-							"default": "path,路径,部门路径",
-							"markdownDescription": "路径列的候选字段名，逗号分隔。取值形如 `学院/专业/班级`。在没有 `level`、`parent` 列时启用：按分隔符（自动在 `/`、`>`、`\\`、`|` 中识别）拆成层级，每一级前缀各折叠自己名下连续的行。留空表示不使用路径折叠。"
-						}
-					},
-					"additionalProperties": false,
-					"markdownDescription": "各角色使用的列名。字符串可写多个候选名（逗号分隔）；`id`/`parent` 也支持数组或对象来声明复合主键。"
+					"markdownDescription": "按顺序尝试的层级检测规则，第一条所需列存在的规则生效；为空或全部不适用时使用内置默认规则（有 level+parent 按父子指针建树、否则按 level 折叠、无 level 按相邻 parent 分组、最后按路径列折叠）。规则形态：`{ \"type\": \"path\", \"name\": \"fullname\", \"sep\": \"/\" }`（路径，`sep` 省略或 `\"auto\"` 自动识别，可加 `multiSep`）、`{ \"type\": \"parent\", \"name\": \"id\", \"parent\": \"pid\" }`（父子，可配 `level`/`ref` 或复合键数组/对象）、`{ \"type\": \"level\", \"name\": \"level\" }`（层级）、`{ \"type\": \"group\", \"by\": [\"部门\"] }`（分组）、`{ \"type\": \"auto\" }`（内置默认规则）。"
 				},
 				"csvTree.hints": {
 					"type": "object",
