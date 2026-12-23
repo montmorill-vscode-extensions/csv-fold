@@ -599,24 +599,15 @@ function computeLevelFolds(rows, levelIndex, parentIndex, idIndex, ignoreCase = 
 }
 
 /**
- * 树形折叠：parent 值指向已知的键列。
- * 先按 parent -> 祖先行建立父子关系（用 level 消歧，取最近的前驱），
- * 再后序收集每个节点子树占用的记录下标；连续的下标段折成一组，
- * 不连续时按连续段分别折叠。
+ * 按 parent -> 祖先行建立父子关系（用 level 消歧，取最近的前驱）。
+ * computeTreeFolds 与按层级排序共用这份节点关系。
  *
  * @param {{line: number, endLine: number, fields: string[]}[]} rows
  * @param {number} levelIndex
  * @param {{id: (row: any) => string, parent: (row: any) => string}} keyFns
  * @param {{levelStep: number}} options
  */
-function computeTreeFolds(rows, levelIndex, keyFns, options) {
-	const folds = [];
-	const seen = new Set();
-	// 子树折叠之间只可能是包含或不相交，这里只需去重；
-	// 补的“缺父行兄弟组”不一定与子树折叠嵌套，仍需排除交叉。
-	const addFold = (startLine, endLine) => addFoldRange(folds, seen, startLine, endLine, false);
-	const addGroupFold = (startLine, endLine) => addFoldRange(folds, seen, startLine, endLine, true);
-
+function buildTreeNodes(rows, levelIndex, keyFns, options) {
 	const nodes = rows.map((row, index) => ({
 		index,
 		line: row.line,
@@ -706,6 +697,31 @@ function computeTreeFolds(rows, levelIndex, keyFns, options) {
 		}
 	}
 
+	return nodes;
+}
+
+/**
+ * 树形折叠：parent 值指向已知的键列。
+ * 先按 parent -> 祖先行建立父子关系（用 level 消歧，取最近的前驱），
+ * 再后序收集每个节点子树占用的记录下标；连续的下标段折成一组，
+ * 不连续时按连续段分别折叠。
+ *
+ * @param {{line: number, endLine: number, fields: string[]}[]} rows
+ * @param {number} levelIndex
+ * @param {{id: (row: any) => string, parent: (row: any) => string}} keyFns
+ * @param {{levelStep: number}} options
+ */
+function computeTreeFolds(rows, levelIndex, keyFns, options) {
+	const folds = [];
+	const seen = new Set();
+	// 子树折叠之间只可能是包含或不相交，这里只需去重；
+	// 补的“缺父行兄弟组”不一定与子树折叠嵌套，仍需排除交叉。
+	const addFold = (startLine, endLine) => addFoldRange(folds, seen, startLine, endLine, false);
+	const addGroupFold = (startLine, endLine) => addFoldRange(folds, seen, startLine, endLine, true);
+
+	const nodes = buildTreeNodes(rows, levelIndex, keyFns, options);
+	const refs = new Set(nodes.map((node) => node.ref).filter((ref) => ref !== ''));
+
 	// 后序收集子树占用的记录下标，连续的下标段折成一组。
 	// 用显式栈代替递归，避免层级很深时栈溢出。
 	const collectRoot = (root) => {
@@ -747,7 +763,7 @@ function computeTreeFolds(rows, levelIndex, keyFns, options) {
 
 	// 父行不在文件里的连续兄弟行，也折成一组。
 	forEachRun(nodes, (node) => node.parent, (start, end, parent) => {
-		if (parent !== '' && !byRef.has(parent)) {
+		if (parent !== '' && !refs.has(parent)) {
 			addGroupFold(rows[start].line, rows[end].endLine);
 		}
 	});
@@ -1023,17 +1039,26 @@ function ruleTypeOf(rule) {
 	return '';
 }
 
-function applyPathRule(header, rows, rule) {
+function resolvePathPlan(header, rule) {
 	const pathIndex = resolveColumn(header, ruleNameOf(rule));
 	if (pathIndex < 0) {
 		return null;
 	}
-	return computePathFolds(rows, pathIndex, {
+	return {
+		pathIndex,
 		separator: rule.sep,
 		multiSeparator: rule.multiSep,
 		separators: parseSeparators(rule.separators),
 		ignoreCase: rule.ignoreCase === true,
-	});
+	};
+}
+
+function applyPathRule(header, rows, rule) {
+	const plan = resolvePathPlan(header, rule);
+	if (!plan) {
+		return null;
+	}
+	return computePathFolds(rows, plan.pathIndex, plan);
 }
 
 function applyPrefixRule(header, rows, rule) {
@@ -1063,7 +1088,13 @@ function refNamesOption(value) {
 	return (list.length > 0 ? list : DEFAULT_REF_NAMES).map((name) => name.toLowerCase());
 }
 
-function applyParentRule(header, rows, rule) {
+/**
+ * 解析 parent 规则为可执行方案：
+ * - tree：按父键建树；
+ * - level：ref auto 识别失败且有 level 列时退回 level 折叠；
+ * - group：ref auto 识别失败且无 level 列时退回按 parent 相邻分组。
+ */
+function resolveParentPlan(header, rows, rule) {
 	const parentSpec = rule.parent;
 	const nameSpec = ruleNameOf(rule);
 	if (!isConfigured(parentSpec)) {
@@ -1080,12 +1111,12 @@ function applyParentRule(header, rows, rule) {
 	const treeOptions = { levelStep: numberOption(rule.levelStep, DEFAULT_LEVEL_STEP) };
 	const composite = parseCompositeKey(header, idSpec, parentSpec);
 	if (composite) {
-		return computeTreeFolds(
-			rows,
+		return {
+			kind: 'tree',
 			levelIndex,
-			makeKeyFns(composite.idCols, composite.parentCols, ignoreCase),
+			keyFns: makeKeyFns(composite.idCols, composite.parentCols, ignoreCase),
 			treeOptions,
-		);
+		};
 	}
 
 	let idName = idSpec;
@@ -1120,16 +1151,16 @@ function applyParentRule(header, rows, rule) {
 			ignoreCase,
 		}).index;
 		if (detected >= 0) {
-			return computeTreeFolds(
-				rows,
+			return {
+				kind: 'tree',
 				levelIndex,
-				makeKeyFns([detected], [parentIndex], ignoreCase),
+				keyFns: makeKeyFns([detected], [parentIndex], ignoreCase),
 				treeOptions,
-			);
+			};
 		}
 		return levelIndex >= 0
-			? computeLevelFolds(rows, levelIndex, parentIndex, idIndex, ignoreCase)
-			: computeGroupFolds(rows, [parentIndex], ignoreCase);
+			? { kind: 'level', levelIndex, parentIndex, idIndex, ignoreCase }
+			: { kind: 'group', columnIndices: [parentIndex], ignoreCase };
 	}
 	if (refSpec === '') {
 		if (idIndex < 0) {
@@ -1137,12 +1168,26 @@ function applyParentRule(header, rows, rule) {
 		}
 		refIndex = idIndex;
 	}
-	return computeTreeFolds(
-		rows,
+	return {
+		kind: 'tree',
 		levelIndex,
-		makeKeyFns([refIndex], [parentIndex], ignoreCase),
+		keyFns: makeKeyFns([refIndex], [parentIndex], ignoreCase),
 		treeOptions,
-	);
+	};
+}
+
+function applyParentRule(header, rows, rule) {
+	const plan = resolveParentPlan(header, rows, rule);
+	if (!plan) {
+		return null;
+	}
+	if (plan.kind === 'tree') {
+		return computeTreeFolds(rows, plan.levelIndex, plan.keyFns, plan.treeOptions);
+	}
+	if (plan.kind === 'level') {
+		return computeLevelFolds(rows, plan.levelIndex, plan.parentIndex, plan.idIndex, plan.ignoreCase);
+	}
+	return computeGroupFolds(rows, plan.columnIndices, plan.ignoreCase);
 }
 
 function applyLevelRule(header, rows, rule) {
@@ -1164,24 +1209,24 @@ function applyLevelRule(header, rows, rule) {
 	return computeLevelFolds(rows, levelIndex, parentIndex, idIndex, ignoreCase);
 }
 
-function applyGroupRule(header, rows, rule) {
+function resolveGroupColumns(header, rule) {
 	const rawColumns = rule.by !== undefined ? rule.by : rule.columns !== undefined ? rule.columns : ruleNameOf(rule);
 	// 字符串按候选列名解析（取第一个存在的列）；数组表示多列共同作为分组键。
-	let columnIndices;
 	if (Array.isArray(rawColumns)) {
 		if (rawColumns.length === 0) {
 			return null;
 		}
-		columnIndices = rawColumns.map((name) => resolveColumn(header, name));
-		if (columnIndices.some((index) => index < 0)) {
-			return null;
-		}
-	} else {
-		const index = resolveColumn(header, rawColumns);
-		if (index < 0) {
-			return null;
-		}
-		columnIndices = [index];
+		const columnIndices = rawColumns.map((name) => resolveColumn(header, name));
+		return columnIndices.some((index) => index < 0) ? null : columnIndices;
+	}
+	const index = resolveColumn(header, rawColumns);
+	return index < 0 ? null : [index];
+}
+
+function applyGroupRule(header, rows, rule) {
+	const columnIndices = resolveGroupColumns(header, rule);
+	if (!columnIndices) {
+		return null;
 	}
 	return computeGroupFolds(rows, columnIndices, rule.ignoreCase === true);
 }
@@ -1304,6 +1349,355 @@ function evaluateRules(header, rows, rules) {
 }
 
 // ---------------------------------------------------------------------------
+// 文档解析与生效规则
+// ---------------------------------------------------------------------------
+
+/**
+ * 解析文档为表头列与数据行，保留原始物理行位置。
+ * @param {string[]} lines
+ * @param {{parser?: {delimiter?: string, quote?: string}, language?: string}} [options]
+ */
+function parseDocument(lines, options = {}) {
+	const parser = options && options.parser;
+	const language = options && options.language;
+	const records = parseCsvRecords(lines, parser, language);
+	if (records.length === 0) {
+		return { columns: [], header: [], rows: [], records: [] };
+	}
+	const columns = records[0].fields.map((field) => field.trim());
+	const header = columns.map((field) => field.toLowerCase());
+	const rows = [];
+	for (let i = 1; i < records.length; i++) {
+		const record = records[i];
+		rows.push({ line: record.startLine, endLine: record.endLine, fields: record.fields });
+	}
+	return { columns, header, rows, records };
+}
+
+/**
+ * 找到第一条实际生效的规则，并返回它是哪一条；auto 会展开后继续查找。
+ * 与 computeFolds 的规则顺序和回退逻辑保持一致。
+ */
+function findEffectiveRule(header, rows, rules, fromAuto, outerIndex) {
+	for (let i = 0; i < rules.length; i++) {
+		const rule = rules[i];
+		if (!rule || typeof rule !== 'object') {
+			continue;
+		}
+		const type = ruleTypeOf(rule);
+		if (type === 'auto') {
+			const expanded = expandAutoRule(rule);
+			const index = outerIndex !== undefined ? outerIndex : i;
+			const nested = findEffectiveRule(header, rows, expanded, true, index);
+			if (nested) {
+				return nested;
+			}
+			return {
+				rule: null,
+				ruleType: null,
+				folds: [],
+				sourceRule: rule,
+				fromAuto: true,
+				blocked: true,
+				ruleIndex: index,
+			};
+		}
+		const folds = applyRule(header, rows, rule);
+		if (folds !== null) {
+			return {
+				rule,
+				ruleType: type,
+				folds,
+				sourceRule: rule,
+				fromAuto: fromAuto === true,
+				blocked: false,
+				ruleIndex: outerIndex !== undefined ? outerIndex : i,
+			};
+		}
+	}
+	return null;
+}
+
+function resolveActiveRule(header, rows, rules) {
+	const configured = Array.isArray(rules) ? rules : [];
+	if (configured.length > 0) {
+		const found = findEffectiveRule(header, rows, configured, false, undefined);
+		if (found) {
+			return Object.assign({}, found, { source: 'configured' });
+		}
+	}
+	const fallback = findEffectiveRule(header, rows, DEFAULT_RULES, false, undefined);
+	if (fallback) {
+		return Object.assign({}, fallback, { source: 'default' });
+	}
+	return {
+		rule: null,
+		ruleType: null,
+		folds: [],
+		sourceRule: null,
+		fromAuto: false,
+		blocked: false,
+		ruleIndex: -1,
+		source: 'none',
+	};
+}
+
+/**
+ * 解析并分析文档：返回表头列、数据行、生效规则与折叠区间。
+ * @param {string[]} lines
+ * @param {any[]} [rules]
+ * @param {{parser?: {delimiter?: string, quote?: string}, language?: string}} [options]
+ */
+function analyzeDocument(lines, rules, options = {}) {
+	const doc = parseDocument(lines, options);
+	const active =
+		doc.rows.length === 0
+			? {
+					rule: null,
+					ruleType: null,
+					folds: [],
+					sourceRule: null,
+					fromAuto: false,
+					blocked: false,
+					ruleIndex: -1,
+					source: 'none',
+				}
+			: resolveActiveRule(doc.header, doc.rows, rules);
+	const folds = active.folds
+		.slice()
+		.sort((a, b) => a.startLine - b.startLine || b.endLine - a.endLine);
+	return {
+		columns: doc.columns,
+		header: doc.header,
+		rows: doc.rows,
+		records: doc.records,
+		folds,
+		active: Object.assign({}, active, { folds }),
+	};
+}
+
+// ---------------------------------------------------------------------------
+// 按层级排序
+// ---------------------------------------------------------------------------
+
+function compareStrings(left, right) {
+	return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** 按树的先序遍历得到行下标：父行在子树前，子树连续，同级保持原始相对顺序。 */
+function sortTreeIndices(rows, levelIndex, keyFns, treeOptions) {
+	const nodes = buildTreeNodes(rows, levelIndex, keyFns, treeOptions);
+	const order = [];
+	const visited = new Set();
+	const visit = (root) => {
+		const stack = [root];
+		while (stack.length > 0) {
+			const node = stack.pop();
+			if (visited.has(node)) {
+				continue;
+			}
+			visited.add(node);
+			order.push(node.index);
+			for (let i = node.children.length - 1; i >= 0; i--) {
+				const child = node.children[i];
+				if (!visited.has(child)) {
+					stack.push(child);
+				}
+			}
+		}
+	};
+	for (const node of nodes) {
+		if (!node.parentNode) {
+			visit(node);
+		}
+	}
+	// 父指针成环或孤立的节点也要保留，按原顺序追加。
+	for (const node of nodes) {
+		if (!visited.has(node)) {
+			visit(node);
+		}
+	}
+	return order;
+}
+
+function pathSegmentsForSort(value, separator, multiSeparator) {
+	let first = value;
+	if (multiSeparator) {
+		const alternatives = value
+			.split(multiSeparator)
+			.map((item) => item.trim())
+			.filter((item) => item !== '');
+		if (alternatives.length === 0) {
+			return null;
+		}
+		first = alternatives[0];
+	}
+	const segments =
+		separator === ''
+			? [first]
+			: first
+					.split(separator)
+					.map((segment) => segment.trim())
+					.filter((segment) => segment !== '');
+	return segments.length > 0 ? segments : null;
+}
+
+function compareSegments(left, right) {
+	const count = Math.min(left.length, right.length);
+	for (let i = 0; i < count; i++) {
+		const compared = compareStrings(left[i], right[i]);
+		if (compared !== 0) {
+			return compared;
+		}
+	}
+	return left.length - right.length;
+}
+
+function sortPathIndices(rows, plan) {
+	const values = rows.map((row) => cellValue(row, plan.pathIndex, plan.ignoreCase));
+	const separator =
+		plan.separator === undefined || plan.separator === null || plan.separator === 'auto'
+			? detectPathSeparator(values, plan.separators)
+			: String(plan.separator);
+	const multiSeparator = plan.multiSeparator ? String(plan.multiSeparator) : '';
+	const keyed = rows.map((row, index) => ({
+		index,
+		segments:
+			values[index] === '' ? null : pathSegmentsForSort(values[index], separator, multiSeparator),
+	}));
+	keyed.sort((a, b) => {
+		if (!a.segments && !b.segments) {
+			return a.index - b.index;
+		}
+		if (!a.segments) {
+			return 1;
+		}
+		if (!b.segments) {
+			return -1;
+		}
+		return compareSegments(a.segments, b.segments) || a.index - b.index;
+	});
+	return keyed.map((item) => item.index);
+}
+
+function sortPrefixIndices(rows, columnIndex, ignoreCase) {
+	const keyed = rows.map((row, index) => ({
+		index,
+		value: cellValue(row, columnIndex, ignoreCase),
+	}));
+	keyed.sort((a, b) => {
+		if (a.value === '' && b.value === '') {
+			return a.index - b.index;
+		}
+		if (a.value === '') {
+			return 1;
+		}
+		if (b.value === '') {
+			return -1;
+		}
+		return compareStrings(a.value, b.value) || a.index - b.index;
+	});
+	return keyed.map((item) => item.index);
+}
+
+function sortGroupIndices(rows, columnIndices, ignoreCase) {
+	const keyed = rows.map((row, index) => ({
+		index,
+		key: columnIndices.map((column) => cellValue(row, column, ignoreCase)),
+	}));
+	keyed.sort((a, b) => {
+		for (let i = 0; i < a.key.length; i++) {
+			const compared = compareStrings(a.key[i], b.key[i]);
+			if (compared !== 0) {
+				return compared;
+			}
+		}
+		return a.index - b.index;
+	});
+	return keyed.map((item) => item.index);
+}
+
+function sortOrderForRule(header, rows, rule, ruleType) {
+	const type = ruleType ? String(ruleType).toLowerCase() : ruleTypeOf(rule);
+	if (type === 'parent') {
+		const plan = resolveParentPlan(header, rows, rule);
+		if (!plan) {
+			return null;
+		}
+		if (plan.kind === 'tree') {
+			return sortTreeIndices(rows, plan.levelIndex, plan.keyFns, plan.treeOptions);
+		}
+		if (plan.kind === 'group') {
+			return sortGroupIndices(rows, plan.columnIndices, plan.ignoreCase);
+		}
+		// level 回退的层级由当前行序决定，保持顺序。
+		return rows.map((_, index) => index);
+	}
+	if (type === 'path') {
+		const plan = resolvePathPlan(header, rule);
+		return plan ? sortPathIndices(rows, plan) : null;
+	}
+	if (type === 'prefix' || type === 'code') {
+		const columnIndex = resolveColumn(header, ruleNameOf(rule));
+		return columnIndex < 0 ? null : sortPrefixIndices(rows, columnIndex, rule.ignoreCase === true);
+	}
+	if (type === 'group') {
+		const columns = resolveGroupColumns(header, rule);
+		return columns ? sortGroupIndices(rows, columns, rule.ignoreCase === true) : null;
+	}
+	if (type === 'level') {
+		return rows.map((_, index) => index);
+	}
+	return null;
+}
+
+/**
+ * 按当前生效的层级规则重排行：返回排好序的行文本与排序信息。
+ * 每行的原始文本（含引号换行）保持不变，表头始终在最前。
+ */
+function sortLinesByHierarchy(lines, rules, options = {}) {
+	const analyzed = analyzeDocument(lines, rules, options);
+	const identity = analyzed.rows.map((_, index) => index);
+	const order =
+		analyzed.rows.length > 0 && analyzed.active.rule
+			? sortOrderForRule(
+					analyzed.header,
+					analyzed.rows,
+					analyzed.active.rule,
+					analyzed.active.ruleType,
+				)
+			: null;
+	const finalOrder = order || identity;
+	const sortedLines = [];
+	if (analyzed.records.length > 0) {
+		const headerRecord = analyzed.records[0];
+		for (let i = headerRecord.startLine; i <= headerRecord.endLine; i++) {
+			sortedLines.push(lines[i]);
+		}
+		for (const rowIndex of finalOrder) {
+			const record = analyzed.records[rowIndex + 1];
+			for (let i = record.startLine; i <= record.endLine; i++) {
+				sortedLines.push(lines[i]);
+			}
+		}
+	}
+	return {
+		lines: sortedLines,
+		order: finalOrder,
+		rowCount: analyzed.rows.length,
+		columns: analyzed.columns,
+		rule: analyzed.active.rule,
+		ruleType: analyzed.active.ruleType,
+		source: analyzed.active.source,
+		ruleIndex: analyzed.active.ruleIndex,
+		fromAuto: analyzed.active.fromAuto,
+		blocked: analyzed.active.blocked,
+		supported: analyzed.rows.length > 0 && order !== null,
+		changed: finalOrder.some((value, index) => value !== index),
+	};
+}
+
+// ---------------------------------------------------------------------------
 // 入口
 // ---------------------------------------------------------------------------
 
@@ -1316,37 +1710,13 @@ function evaluateRules(header, rows, rules) {
  * @returns {{startLine: number, endLine: number}[]}
  */
 function computeFolds(lines, rules, options = {}) {
-	let header = null;
-	const rows = [];
-	const parser = options && options.parser;
-	const language = options && options.language;
-	for (const record of parseCsvRecords(lines, parser, language)) {
-		if (header === null) {
-			header = record.fields.map((field) => field.trim().toLowerCase());
-			continue;
-		}
-		rows.push({ line: record.startLine, endLine: record.endLine, fields: record.fields });
-	}
-	if (rows.length === 0) {
-		return [];
-	}
-
-	const configured = Array.isArray(rules) ? rules : [];
-	let folds = configured.length > 0 ? evaluateRules(header, rows, configured) : null;
-	if (folds === null) {
-		folds = evaluateRules(header, rows, DEFAULT_RULES);
-	}
-	if (folds === null) {
-		folds = [];
-	}
-
-	folds.sort((a, b) => a.startLine - b.startLine || b.endLine - a.endLine);
-	return folds;
+	return analyzeDocument(lines, rules, options).folds;
 }
 
-// 同时支持 Node（require）和浏览器（guide/index.html 直接 <script> 加载）。
+// 同时支持 Node（require）和浏览器（docs/index.html 直接 <script> 加载）。
+const api = { computeFolds, analyzeDocument, sortLinesByHierarchy, DEFAULT_CONFIG };
 if (typeof module !== 'undefined' && module.exports) {
-	module.exports = { computeFolds, DEFAULT_CONFIG };
+	module.exports = api;
 } else if (typeof globalThis !== 'undefined') {
-	globalThis.csvFold = { computeFolds, DEFAULT_CONFIG };
+	globalThis.csvFold = api;
 }
