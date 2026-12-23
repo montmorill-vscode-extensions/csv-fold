@@ -13,7 +13,7 @@
 - “折叠区间”列表会标出当前结果与初始示例是否一致，方便对照“动手试试”。
 - “复制配置”可以把当前 `csvFold.rules` / `csvFold.parser` 直接粘到 VS Code 的 `.vscode/settings.json` 里。
 
-> 页面通过 CDN 加载 Monaco（cdnjs），首次打开需要联网；如果加载失败会自动切换为静态预览，仍可查看示例与折叠结果。直接双击 `index.html` 即可打开，也可以用本地静态服务器访问仓库根目录后打开 `/guide/index.html`。
+> 页面通过 CDN 加载 Monaco（cdnjs），首次打开需要联网；如果加载失败会自动切换为静态预览，仍可查看示例与折叠结果。直接双击 `index.html` 即可打开，也可以用本地静态服务器访问仓库根目录后打开 `/docs/index.html`。
 
 ### 2. 按章节阅读手册
 

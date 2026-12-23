@@ -133,7 +133,7 @@ id,parent,level,name
 const fs = require('fs');
 const { computeFolds } = require('./fold.js');
 
-const lines = fs.readFileSync('guide/examples/01-org-tree.csv', 'utf8').split(/\r?\n/);
+const lines = fs.readFileSync('docs/examples/01-org-tree.csv', 'utf8').split(/\r?\n/);
 console.log(computeFolds(lines));
 // [ { startLine: 1, endLine: 6 }, { startLine: 2, endLine: 4 }, { startLine: 5, endLine: 6 } ]
 ```
@@ -152,7 +152,7 @@ console.log(folds);
 // [ { startLine: 1, endLine: 3 }, { startLine: 2, endLine: 3 } ]
 ```
 
-浏览器里的交互式演练场（`guide/index.html`）用的是同一个 `computeFolds`，可以快速验证一份 CSV + 一套规则会产生哪些折叠区间。
+浏览器里的交互式演练场（`docs/index.html`）用的是同一个 `computeFolds`，可以快速验证一份 CSV + 一套规则会产生哪些折叠区间。
 
 ## 故障排查
 

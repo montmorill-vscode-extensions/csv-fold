@@ -1,0 +1,52 @@
+name: Deploy docs to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - 'fold.js'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp -r docs/. _site/
+          cp fold.js _site/fold.js
+          # 站点部署在根路径（/csv-fold/），修正仓库内的相对引用
+          sed -i 's#<script src="\.\./fold\.js"></script>#<script src="fold.js"></script>#' _site/index.html
+          sed -i 's#(\.\./README\.md)#(https://github.com/montmorill-vscode-extensions/csv-fold/blob/main/README.md)#' _site/README.md
+          sed -i 's#`/docs/index.html`#`/index.html`#' _site/README.md
+          sed -i 's#docs/examples/#examples/#g; s#`docs/index.html`#`index.html`#g' _site/10-recipes-debug.md
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

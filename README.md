@@ -2,7 +2,7 @@
 
 让 VSCode 按 CSV 的层级列折叠行。通用扩展，不绑定具体数据集。
 
-> 新手教程：阅读 [`guide/README.md`](guide/README.md)，或直接用浏览器打开 [`guide/index.html`](guide/index.html) 在交互式演练场里边改边学。
+> 新手教程：阅读 [`docs/README.md`](docs/README.md)，或直接用浏览器打开 [`docs/index.html`](docs/index.html) 在交互式演练场里边改边学。
 
 默认行为按以下顺序检测层级，第一条所需列存在的规则生效：
 
@@ -247,6 +247,20 @@ VSCode 在 `editor.foldingStrategy` 为 `indentation` 时不会调用扩展提�
 - `Ctrl+K Ctrl+0` 全部折叠
 - `Ctrl+K Ctrl+J` 全部展开
 - `Ctrl+K Ctrl+1`…`Ctrl+K Ctrl+4` 折叠到第 n 层
+
+## 命令
+
+在命令面板（`Ctrl+Shift+P`）输入 `CSV Fold`，或在 CSV 编辑器的右键菜单里使用：
+
+| 命令 | 说明 |
+|---|---|
+| `CSV Fold: 按层级排序行` | 按当前生效规则的层级重排数据行：父行在子树之前、每棵子树连续。`parent` 规则按树先序遍历（同级保持原始相对顺序）；`path` 按路径各段、`prefix` 按编号字符串、`group` 按分组键排序；`level` 规则的层级由行序决定，保持原顺序。表头和每行原始文本（含引号字段里的换行）保持不变，修改可用 `Ctrl+Z` 撤销 |
+| `CSV Fold: 快速编辑规则…` | 快捷菜单：通过问答添加一条规则（parent / level / path / prefix / group / auto）、打开规则设置 JSON、显示当前生效规则、清空自定义规则 |
+| `CSV Fold: 打开规则设置 JSON` | 打开工作区（或用户）的 `settings.json` 编辑 `csvFold.rules` |
+| `CSV Fold: 清空自定义规则（恢复默认）` | 确认后把 `csvFold.rules` 设为 `[]`，回到内置默认规则 |
+| `CSV Fold: 显示当前生效规则` | 在“CSV Fold”输出面板列出表头列、规则来源（自定义/内置默认/auto 展开）、生效规则 JSON、折叠区间数量与预览 |
+
+`快速编辑规则…` 的“添加规则”会用当前文件的表头列作为选项；已有规则时可以选择追加、插到最前或替换。规则会写入工作区设置（没有打开工作区时写入用户设置）。
 
 ## 调试
 
